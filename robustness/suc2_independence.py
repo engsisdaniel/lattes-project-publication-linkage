@@ -30,6 +30,7 @@ Usage: python robustness/suc2_independence.py [--sim 0.9] [--B 200]
 from linkage import config as cfg
 import argparse, difflib, os, time
 import duckdb, numpy as np, pandas as pd
+from linkage.sucupira import setup
 
 ap = argparse.ArgumentParser(); ap.add_argument("--sim", type=float, default=0.9); ap.add_argument("--B", type=int, default=200)
 a = ap.parse_args()
@@ -38,47 +39,9 @@ t0 = time.time()
 def log(*x): print(f"[{time.time() - t0:7.1f}s]", *x, flush=True)
 pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_rows", 100)
 def show(name, df): df.to_csv(f"{R}/indep_{name}.csv", index=False); print(f"\n=== {name}\n{df.round(4).to_string(index=False)}", flush=True)
-for f in ("teachers", "productions", "links", "projects", "article_dois"):
-    if not os.path.exists(f"{S}/{f}.csv.gz"): raise SystemExit(f"missing {S}/{f}.csv.gz: run robustness/suc1_extract.py")
-
 test = cfg.test_ids()
 con = duckdb.connect(); con.execute(f"pragma threads={cfg.THREADS}")
-con.execute(f"attach '{D}/linkage.duckdb' as L (read_only)")
-NORM = "trim(regexp_replace(lower(strip_accents(coalesce({c}, ''))), '[^a-z0-9]+', ' ', 'g'))"
-DOI = "regexp_extract(lower(coalesce({c}, '')), '10\\.[0-9]{{4,9}}/[^\\s?#]+')"
-RC = "header=true, all_varchar=true, sample_size=-1"
-
-# ---------------- Sucupira side ----------------
-con.execute(f"""create table teach as select distinct id_pessoa, lattes from read_csv('{S}/teachers.csv.gz', {RC})""")
-con.execute(f"""create table links as select try_cast(id_producao as bigint) id_producao, try_cast(ano as int) ano_base,
-  id_programa, nullif(id_projeto, '') id_projeto from read_csv('{S}/links.csv.gz', {RC})""")
-con.execute(f"""create table prod as
-  select try_cast(id_producao as bigint) id_producao, try_cast(ano_base as int) ano_base, try_cast(ano as int) pyear,
-         {NORM.format(c='titulo')} tn, {DOI.format(c='doi')} doi, unnest(string_split(authors_lattes, ' ')) lattes
-  from read_csv('{S}/productions.csv.gz', {RC})""")
-con.execute("create table prodl as select p.*, l.id_programa, l.id_projeto from prod p join links l using (id_producao, ano_base)")
-con.execute(f"""create table projy as select id_projeto, try_cast(ano as int) ano_base, id_programa, nome,
-  try_cast(regexp_extract(coalesce(inicio, ''), '(19|20)[0-9]{{2}}') as int) start_year, members
-  from read_csv('{S}/projects.csv.gz', {RC})""")
-con.execute(f"""create table proj as select id_projeto, any_value(id_programa) id_programa, arg_max(nome, ano_base) nome,
-  {NORM.format(c='arg_max(nome, ano_base)')} sn, arg_max(start_year, ano_base) start_year, list(distinct ano_base) yrs
-  from projy group by id_projeto""")
-con.execute("""create table pmem as select distinct p.id_projeto, t.lattes
-  from (select id_projeto, split_part(unnest(string_split(coalesce(members, ''), ';')), ':', 1) id_pessoa from projy) p
-  join teach t using (id_pessoa)""")
-log("productions x owner:", con.execute("select count(*) from prodl").fetchall()[0][0],
-    "| projects:", con.execute("select count(*) from proj").fetchall()[0][0], "| project x member:", con.execute("select count(*) from pmem").fetchall()[0][0])
-
-# ---------------- article <-> production (coarse) ----------------
-con.execute(f"create table art as select aid, lattes, pub_year, {NORM.format(c='title')} tn from L.dev_art")
-con.execute(f"""create table adoi as select s.aid, d.lattes, {DOI.format(c='d.doi')} doi
-  from read_csv('{S}/article_dois.csv.gz', {RC}) d join L.art_seq s on s.lattes = d.lattes and s.seq = try_cast(d.seq as int)""")
-con.execute("""create table amatch as
-  select a.aid, a.lattes, a.pub_year, p.id_producao, p.ano_base, p.id_programa, p.id_projeto, 'title' via
-  from art a join prodl p on p.lattes = a.lattes and p.tn = a.tn and abs(a.pub_year - p.pyear) <= 1 where length(a.tn) >= 15
-  union
-  select a.aid, a.lattes, a.pub_year, p.id_producao, p.ano_base, p.id_programa, p.id_projeto, 'doi' via
-  from adoi d join art a using (aid) join prodl p on p.lattes = d.lattes and p.doi = d.doi where d.doi <> ''""")
+setup(con, D, S, log)
 cov = con.execute("""
   with docs as (select distinct lattes from teach),
        base as (select a.aid from art a join docs using (lattes) where a.pub_year between 2013 and 2024),
@@ -89,8 +52,6 @@ cov = con.execute("""
 show("coverage_articles", cov)
 
 # ---------------- project <-> owner copy (coarse, p07 criterion) ----------------
-con.execute("""create table cop as select pid, lattes, t_start, t_end_imp, coalesce(owner_is_lead, false) lead,
-  split_part(pid, '|', 2) nn from L.dev_proj""")
 # only (J, owner) where the owner has some matched article in J's program
 con.execute("""create table jl as select distinct m.id_projeto, m.lattes, p.sn, p.start_year, p.id_programa
   from pmem m join proj p using (id_projeto)
