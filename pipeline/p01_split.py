@@ -11,9 +11,12 @@ Outputs (folder $SPLIT_DIR, default split/):
   leakage.json          measures of the links between test and development
 Usage: python pipeline/p01_split.py   (after p00_extract.py)
 If split/split_metadata.json already exists (the pilot's is in the repository), the hash of the new file is compared with it.
+--split-only: writes only test_researchers.csv (needs only cvs.csv.gz) and stops, without touching the metadata; lets steps
+that need only the test list (e.g. robustness/suc1_extract.py) start before the other extractions finish. Run p01 again
+without the flag afterwards: the list is deterministic, so it comes out identical.
 """
 from linkage import config as cfg
-import hashlib, json, os
+import argparse, hashlib, json, os, sys
 import duckdb, numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -37,6 +40,12 @@ cv["test"] = cv.u < TEST_FRACTION
 test = cv.loc[cv.test, ["lattes"]].sort_values("lattes")
 test.to_csv(f"{OUT}/test_researchers.csv", index=False)
 h = hashlib.sha256(open(f"{OUT}/test_researchers.csv", "rb").read()).hexdigest()
+_ap = argparse.ArgumentParser(); _ap.add_argument("--split-only", action="store_true")
+if _ap.parse_args().split_only:
+    print(f"CVs {len(cv)} | test {len(test)} | sha256 {h}")
+    if BEFORE and BEFORE.get("sha256_test_file") != h:
+        print("note: hash differs from the recorded one (expected if the database is not the pilot's):", BEFORE.get("sha256_test_file"))
+    sys.exit(0)
 con.register("cv", cv[["lattes", "test"]])
 
 # Balance of the split in the relevant subsets
