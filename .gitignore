@@ -1,0 +1,27 @@
+# Dados e resultados: contêm IDs Lattes e nunca entram no git
+dados/
+resultados/
+*.nosync
+*.duckdb
+*.duckdb.wal
+*.csv.gz
+*.parcial
+*.pkl
+*.npz
+*.npy
+*.parquet
+logs/
+*.log
+# Lista do conjunto de teste travado (IDs Lattes); regenerada por pipeline/p01_divisao.py
+split/teste_pesquisadores.csv
+# Modelos treinados
+minilm_sup*/
+modelos/
+# Ambiente e segredos
+.env
+venv/
+.venv/
+__pycache__/
+*.egg-info/
+.DS_Store
+fumaca/
