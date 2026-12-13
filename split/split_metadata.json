@@ -1,0 +1,13 @@
+{
+  "seed": "vinculo-piloto-2026-12-08",
+  "test_fraction": 0.2,
+  "rule": "test if int(sha256(SEED+':'+lattes)[:15],16)/16**15 < test_fraction",
+  "unit": "CV (whole researcher, D4)",
+  "sha256_test_file": "b2f3af77988c82f29cfed7836a93428fdc83d63835b98b3ed84904beb5f209e2",
+  "n_cv": 651909,
+  "n_cv_test": 130457,
+  "n_cv_art": 96216,
+  "n_cv_art_test": 19193,
+  "n_cv_decl": 33673,
+  "n_cv_decl_test": 6652
+}

@@ -1,0 +1,11 @@
+{
+  "frac_test_proj_with_dev_member": 0.29508612944806845,
+  "frac_test_art_with_dev_coauthor": 0.33054492352931775,
+  "frac_test_decl_proj_with_dev_member": 0.47106385955095476,
+  "n_cv_art": 96216,
+  "n_components": 19606,
+  "largest_component": 75524,
+  "frac_largest_component": 0.7849422133532884,
+  "n_edges": 818005,
+  "frac_isolated": 0.19609004739336494
+}

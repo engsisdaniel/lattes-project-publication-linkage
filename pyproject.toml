@@ -3,10 +3,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "vinculo"
+name = "lattes-project-publication-linkage"
 version = "0.1.0"
-description = "Reconstrução probabilística do vínculo projeto–publicação na Plataforma Lattes sob supervisão parcial (PU learning)"
+description = "Probabilistic reconstruction of the project–publication link in the Lattes Platform under partial supervision (PU learning)"
 readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = [
     "duckdb>=1.1",
@@ -17,9 +18,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Codificador de texto (p05, p06, robustez/texto_*). No servidor com GPU, instale antes o torch com CUDA
-# pelo índice do PyTorch e depois `pip install -e .[texto]`.
-texto = [
+# Text encoder (p05, p06, robustness/text_*). On a GPU server, install the CUDA build of torch first
+# from the PyTorch index and then `pip install -e .[text]`.
+text = [
     "torch>=2.2",
     "sentence-transformers>=3.0",
     "transformers>=4.44",
@@ -27,4 +28,4 @@ texto = [
 ]
 
 [tool.setuptools]
-packages = ["vinculo"]
+packages = ["linkage"]

@@ -1,0 +1,12 @@
+# Exact versions of the environment the pilot ran on (Intel Mac, Python 3.12.13).
+# On Intel Macs torch stops at 2.2.2, which only exists for Python <= 3.12 and requires numpy < 2.
+# On the server use pyproject.toml (pip install -e .[text]) with the torch build for your CUDA version.
+duckdb==2.0.1
+numpy==1.26.4
+pandas==3.0.6
+scikit-learn==1.9.1
+scipy==1.17.1
+sentence-transformers==3.0.1
+torch==2.2.2
+transformers==4.44.2
+accelerate>=0.26
