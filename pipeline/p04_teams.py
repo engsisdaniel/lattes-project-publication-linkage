@@ -15,14 +15,14 @@ arr = db.array_sql(ids)
 SQL = {
  "members": f"""COPY (select c.lattes, ai||'.'||pi||'.'||ri as pkey, m->>'@NRO-ID-CNPQ' as mid, m->>'@FLAG-RESPONSAVEL'='SIM' as lead,
    m->>'@NOME-COMPLETO' as name, m->>'@NOME-PARA-CITACAO' as citation
- from curriculos_completos c
+ from __CVS__ c
  cross join lateral jsonb_path_query(c.dados,'lax $."DADOS-GERAIS"."ATUACOES-PROFISSIONAIS"."ATUACAO-PROFISSIONAL"[*]') with ordinality as A(ap,ai)
  cross join lateral jsonb_path_query(ap,'lax $."ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO"."PARTICIPACAO-EM-PROJETO"[*]') with ordinality as P(pp,pi)
  cross join lateral jsonb_path_query(pp,'lax $."PROJETO-DE-PESQUISA"[*]') with ordinality as R(pr,ri)
  cross join lateral jsonb_path_query(pr,'lax $."EQUIPE-DO-PROJETO"."INTEGRANTES-DO-PROJETO"[*]') m
  where pr->>'@NATUREZA'='PESQUISA' and c.lattes = any({arr})) TO STDOUT WITH CSV HEADER""",
  "authors": f"""COPY (select a.lattes, a.sequencia as seq, x->>'ordem' as author_pos, x->>'nome' as name, x->>'citacao' as citation, x->>'lattes' as author_lattes
- from artigos a cross join lateral jsonb_array_elements(a.autores) x where a.lattes = any({arr})) TO STDOUT WITH CSV HEADER""",
+ from __ARTICLES__ a cross join lateral jsonb_array_elements(a.autores) x where a.lattes = any({arr})) TO STDOUT WITH CSV HEADER""",
 }
 for name, q in SQL.items():
     print("extracting", name, flush=True)

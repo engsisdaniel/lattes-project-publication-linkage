@@ -74,7 +74,7 @@ assert not (set(ids) & test), "sample contains a test CV"
 art_file = f"{OUT}/articles.csv"
 if not os.path.exists(art_file):
     from linkage import db
-    q = f"COPY (select lattes, sequencia as seq, ano as pub_year, titulo as title, doi from artigos where lattes = any({db.array_sql(ids)})) TO STDOUT WITH CSV HEADER"
+    q = f"COPY (select lattes, sequencia as seq, ano as pub_year, titulo as title, doi from __ARTICLES__ where lattes = any({db.array_sql(ids)})) TO STDOUT WITH CSV HEADER"
     a = db.copy_df(q, dtype={"lattes": str})
     con = cfg.duckdb_con(); con.register("a", a)
     a = con.execute("select s.aid, a.pub_year, a.title, a.doi from a join art_seq s on s.lattes=a.lattes and s.seq=a.seq").fetchdf()

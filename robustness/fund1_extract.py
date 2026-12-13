@@ -35,7 +35,7 @@ cop = cop[cop.pid.isin(set(o.pid))]
 aseq = con.execute("select aid, lattes, seq from art_seq where lattes in (select lattes from own)").fetchdf()
 aseq = aseq[aseq.aid.isin(set(o.aid))]
 arr = db.array_sql(ids)
-PATH = """from curriculos_completos c
+PATH = """from __CVS__ c
  cross join lateral jsonb_path_query(c.dados,'lax $."DADOS-GERAIS"."ATUACOES-PROFISSIONAIS"."ATUACAO-PROFISSIONAL"[*]') with ordinality as A(ap,ai)
  cross join lateral jsonb_path_query(ap,'lax $."ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO"."PARTICIPACAO-EM-PROJETO"[*]') with ordinality as P(pp,pi)
  cross join lateral jsonb_path_query(pp,'lax $."PROJETO-DE-PESQUISA"[*]') with ordinality as R(pr,ri)"""
@@ -51,13 +51,13 @@ fund = fund.merge(cop[["lattes", "pkey", "pid"]], on=["lattes", "pkey"])
 
 print("extracting owner names", flush=True)
 names = psql(f"""COPY (select c.lattes as lattes, c.dados #>> '{{DADOS-GERAIS,@NOME-COMPLETO}}' as name
- from curriculos_completos c where c.lattes = any({arr})) TO STDOUT WITH CSV HEADER""")
+ from __CVS__ c where c.lattes = any({arr})) TO STDOUT WITH CSV HEADER""")
 mem = pd.read_csv(f"{D}/members_pu_{AM}.csv.gz", dtype=str, keep_default_na=False)
 mem = mem.merge(cop[["lattes", "pkey", "pid"]], on=["lattes", "pkey"])
 lead = mem[mem.lead == "t"].groupby("pid").name.agg(lambda s: sorted(set(s)))
 
 print("extracting DOIs", flush=True)
-art = psql(f"COPY (select lattes, sequencia as seq, doi from artigos where lattes = any({arr})) TO STDOUT WITH CSV HEADER")
+art = psql(f"COPY (select lattes, sequencia as seq, doi from __ARTICLES__ where lattes = any({arr})) TO STDOUT WITH CSV HEADER")
 art["seq"] = pd.to_numeric(art.seq, errors="coerce")
 art = art.merge(aseq, on=["lattes", "seq"])
 art["doi_n"] = art.doi.map(ndoi)

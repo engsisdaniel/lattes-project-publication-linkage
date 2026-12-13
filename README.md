@@ -47,10 +47,25 @@ The exact environment of the pilot (Intel Mac, Python 3.12) is in `requirements-
 | `DEVICE` | `auto` | `cuda` if available; or `cpu`, `cuda:1`, `mps` |
 | `LATTES_PSQL_MODE` | `docker` | `docker` (psql inside the container) or `direct` (local psql with `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`) |
 | `LATTES_PG_CONTAINER`, `LATTES_PG_USER`, `LATTES_PG_DB` | `lattes-db-local`, `postgres`, `tarrafadb_lattes` | docker mode |
+| `LATTES_TABLE_CVS`, `LATTES_TABLE_ARTICLES` | `curriculos_completos`, `artigos` | table names, schema-qualified if needed (server: `bruto_lattes.curriculos_completos`, `public.artigos`) |
+| `LATTES_TABLE_FELLOWS`, `LATTES_PQ_DB` | `bolsistas`, empty | CNPq PQ fellows (column `id_lattes`) and the database that holds them (server: `public.bolsistas` in `produtividade_cnpq`); `none` runs without the PQ stratum |
+| `PQ_FILE` | empty | alternative to the table: CSV with a `lattes` column listing the PQ fellows |
 | `OPENALEX_API_KEY`, `CROSSREF_MAILTO` | empty | optional, only for the robustness scripts that query OpenAlex/Crossref |
 
-Every query on the raw database opens its session with `default_transaction_read_only=on`. The `ranking-dados-db`
-database is not used here: its deduplication is incomplete and it only served experiments.
+### Database access is read-only
+
+The databases are in production, so access is read-only at three levels:
+
+1. every session opens with `default_transaction_read_only=on` (both connections: CVs/articles and PQ fellows);
+2. `linkage/db.py` refuses any statement that is not a single `COPY (SELECT ...) TO STDOUT`: no script creates, inserts,
+   updates, deletes or makes temporary tables in the database;
+3. use a database user with `SELECT` permission only on the tables below.
+
+Every intermediate result (extractions, DuckDB, pickles, vectors) is written to local files under `DATA_DIR`.
+
+Tables read: CVs (`lattes`, `dados` JSON), articles (`id`, `lattes`, `sequencia`, `ano`, `titulo`, `titulo_normalizado`,
+`idioma`, `autores` JSON, `doi`) and, optionally, PQ fellows (`id_lattes`). The `ranking-dados-db` database is not used
+here: its deduplication is incomplete and it only served experiments.
 
 ## Running
 

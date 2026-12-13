@@ -3,7 +3,7 @@
 COPY (
 select c.lattes, ai||'.'||pi||'.'||ri as pkey, pr->>'@ANO-INICIO' as start_year, coalesce(pr->>'@NOME-DO-PROJETO','') as name,
        ct->>'@TITULO-DA-PRODUCAO-CT' as title
-from curriculos_completos c
+from __CVS__ c
 cross join lateral jsonb_path_query(c.dados,'lax $."DADOS-GERAIS"."ATUACOES-PROFISSIONAIS"."ATUACAO-PROFISSIONAL"[*]') with ordinality as A(ap,ai)
 cross join lateral jsonb_path_query(ap,'lax $."ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO"."PARTICIPACAO-EM-PROJETO"[*]') with ordinality as P(pp,pi)
 cross join lateral jsonb_path_query(pp,'lax $."PROJETO-DE-PESQUISA"[*]') with ordinality as R(pr,ri)

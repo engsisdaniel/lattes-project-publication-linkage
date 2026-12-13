@@ -48,15 +48,31 @@ print(f"declared pairs {pairs.declared.mean():.4f} | copies with a declaration {
 pairs.to_pickle(f"{D}/pairs_pu_{AM}.pkl")
 
 # ---------------- declarant attributes (read-only) ----------------
+# PQ fellowship (stratum g_pq), from one of three sources, in this order:
+#   PQ_FILE=path.csv            CSV with a "lattes" column (e.g. the public CNPq list of PQ fellows, matched to Lattes IDs)
+#   LATTES_TABLE_FELLOWS=table  table with an "id_lattes" column (Docker: bolsistas), in database LATTES_PQ_DB
+#                               (server: produtividade_cnpq; empty = the CVs database), read-only like the rest
+#   LATTES_TABLE_FELLOWS=none   no source: every researcher is "non-PQ" and the PQ stratum drops out (warning)
 arr = db.array_sql(own)
+PQ_FILE = os.environ.get("PQ_FILE", "").strip()
+NO_PQ = db.TABLES["__FELLOWS__"] == "none"
 q = f"""COPY (select c.lattes,
   (select min(nullif(x #>> '{{}}','')::int) from jsonb_path_query(c.dados,
      'lax $."DADOS-GERAIS"."FORMACAO-ACADEMICA-TITULACAO"."DOUTORADO"[*]."@ANO-DE-CONCLUSAO"') x
-     where (x #>> '{{}}') ~ '^[0-9]{{4}}$') as phd_year,
-  exists (select 1 from bolsistas b where b.id_lattes = c.lattes) as pq
- from curriculos_completos c where c.lattes = any({arr})) TO STDOUT WITH CSV HEADER"""
+     where (x #>> '{{}}') ~ '^[0-9]{{4}}$') as phd_year
+ from __CVS__ c where c.lattes = any({arr})) TO STDOUT WITH CSV HEADER"""
 e = db.copy_df(q, dtype={"lattes": str})
-e["pq"] = e.pq.astype(str).str.lower().isin(["t", "true"])
+if PQ_FILE:
+    pq_ids = set(pd.read_csv(PQ_FILE, dtype={"lattes": str}).lattes.str.strip())
+    print(f"PQ from {PQ_FILE}: {len(pq_ids)} IDs in the file", flush=True)
+elif NO_PQ:
+    pq_ids = set()
+    print("WARNING: no PQ source (LATTES_TABLE_FELLOWS=none): every researcher is non-PQ; "
+          "the PQ stratum drops out of the propensity model and the PQ/non-PQ comparisons come out empty", flush=True)
+else:
+    pq_ids = set(db.copy_df(f"COPY (select distinct id_lattes as lattes from __FELLOWS__ where id_lattes = any({arr})) TO STDOUT WITH CSV HEADER",
+                            database=db.PQ_DATABASE or None, dtype={"lattes": str}).lattes)
+e["pq"] = e.lattes.isin(pq_ids)
 assert len(e) == len(own)
 e.to_pickle(f"{D}/strata_pu_{AM}.pkl")
 print("PQ:", round(e.pq.mean(), 3), "| with PhD:", round(e.phd_year.notna().mean(), 3), flush=True)
