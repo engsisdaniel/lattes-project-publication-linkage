@@ -34,7 +34,7 @@ def u(lattes: str) -> float:
 
 
 con = duckdb.connect()
-cv = con.execute(f"select lattes from read_csv('{D}/cvs.csv.gz', header=true, types={{'lattes':'VARCHAR'}})").fetchdf()
+cv = con.execute(f"select lattes from read_csv('{D}/cvs.csv.gz', header=true, quote='\"', escape='\"', types={{'lattes':'VARCHAR'}})").fetchdf()
 cv["u"] = cv.lattes.map(u)
 cv["test"] = cv.u < TEST_FRACTION
 test = cv.loc[cv.test, ["lattes"]].sort_values("lattes")
