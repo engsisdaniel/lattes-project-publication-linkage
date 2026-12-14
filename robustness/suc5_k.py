@@ -11,7 +11,8 @@ Sucupira is an arbiter only, never a feature x. Positives: main matching rule an
    with pairwise dependences; N = estimated number of true links, k_owner = (links the owner declared) / N.
    The false Sucupira positives fall in the Sucupira-only cell: it is reduced by (1 - prec) * n_suc (prec = 1 and prec_lb).
    Models: independence; owner x sibling; + owner x Sucupira; + sibling x Sucupira; all pairwise. AIC and bootstrap by project.
-3. k per copy of the PU sample, by the chosen profile (as p07 does with capture-recapture): $DATA_DIR/k_suc_pu_<A>.pkl
+3. k per copy of the PU sample, by the chosen profile (as p07 does with capture-recapture), estimated only from researchers
+   outside the copy's half of p08 (cross-half; with SAMPLE=0 every researcher is in a half): $DATA_DIR/k_suc_pu_<A>.pkl
    with columns pid, profile, k (central), k_lo (prec = 1), k_hi (prec = prec_lb); pipeline/p08 --k suc suc_lo suc_hi.
 
 Outputs: results/sucupira/k_*.csv
@@ -59,11 +60,16 @@ def profiles(df):
     df["none"] = "total"
     return df
 U = profiles(U)
-# researchers of the PU sample are left out: their Sucupira pairs recalibrate pi (p08 --ext-pos), so k comes from others
+# Halves of p08 (same draw): the Sucupira pairs of a half recalibrate / train pi of that half (p08 --ext-pos --ext-train),
+# so the k applied to the copies of half o comes only from researchers outside half o (other half or outside the PU sample).
 pu_ = f"{D}/pairs_pu_{AM}.pkl"
-EXCL = set(pd.read_pickle(pu_).lattes.unique()) if os.path.exists(pu_) else set()
-print(f"PU-sample researchers excluded from the estimation: {len(EXCL)}", flush=True)
-HP = U[U.h & U.suc_main & (U.band == "1-5") & ~U.lattes.isin(EXCL)]
+HALF = pd.Series(dtype=int)
+if os.path.exists(pu_):
+    owners = np.array(sorted(pd.read_pickle(pu_).lattes.unique()))
+    HALF = pd.Series(np.random.default_rng(cfg.SEED).permutation(len(owners)) % 5 % 2, index=owners)
+U["half"] = U.lattes.map(HALF).fillna(-1).astype(int)
+HP = U[U.h & U.suc_main & (U.band == "1-5")]
+print(f"Sucupira hp pairs in h=1 copies: {len(HP)} | by half (-1 = outside the PU sample): {HP.half.value_counts().to_dict()}", flush=True)
 def kci(d):
     ix = d.groupby("J").indices; L = list(ix); y = d.s.values.astype(float)
     bs = [y[np.concatenate([ix[k] for k in rng.choice(L, len(L))])].mean() for _ in range(a.B)]
@@ -79,7 +85,7 @@ K1 = pd.DataFrame(rows); show("ratio_by_profile", K1)
 
 # ---------------- 2. three lists in the sibling universe ----------------
 T = pd.read_pickle(f"{S}/sibling_universe.pkl")
-T = T[(T.band == "1-5") & ~T.lattes.isin(EXCL)].copy()
+T = T[(T.band == "1-5")].copy()
 T["o"] = T.s.astype(int); T["b"] = T.sib_s.astype(int); T["c"] = T.suc_main.astype(int)
 CELLS = [(o, b, c) for o in (0, 1) for b in (0, 1) for c in (0, 1) if (o, b, c) != (0, 0, 0)]
 TERMS = {"indep": [], "o*b": [("o", "b")], "o*b + o*c": [("o", "b"), ("o", "c")], "o*b + b*c": [("o", "b"), ("b", "c")],
@@ -128,11 +134,16 @@ if not os.path.exists(pu):
 else:
     P = pd.read_pickle(pu); cop = P.groupby("pid").agg(lattes=("lattes", "first"), t_start=("t_start", "first"),
                                                        lead=("owner_is_lead", "first")).reset_index()
-    cop["pub_year"] = np.nan; cop = profiles(cop)
-    glob = K1[K1.profile == "none"].iloc[0]
-    sel = K1[(K1.profile == ("none" if a.profile == "none" else a.profile)) & (K1.pairs >= a.min_pairs)].set_index("value")
-    out = pd.DataFrame({"pid": cop.pid, "profile": cop[a.profile].values})
-    for col, src in [("k", "k central"), ("k_lo", "k_lo (prec=1)"), ("k_hi", "k_hi (prec=lb)")]:
-        out[col] = out.profile.map(sel[src]).fillna(glob[src]).clip(0.05, 1.0)
+    cop["pub_year"] = np.nan; cop = profiles(cop); cop["half"] = cop.lattes.map(HALF).fillna(-1).astype(int)
+    out = pd.DataFrame({"pid": cop.pid, "profile": cop[a.profile].values, "half": cop.half.values})
+    rep = []
+    for o in sorted(out.half.unique()):
+        src_ = HP[HP.half != o]                       # never the copy's own half
+        Pg = src_.s.mean(); Pp = src_.groupby(a.profile).s.agg(["mean", "size"]); Pp = Pp[Pp["size"] >= a.min_pairs]["mean"]
+        m = out.half == o; Pv = out.loc[m, "profile"].map(Pp).fillna(Pg)
+        out.loc[m, "k"] = (Pv / mid).clip(0.05, 1.0); out.loc[m, "k_lo"] = Pv.clip(0.05, 1.0); out.loc[m, "k_hi"] = (Pv / lb).clip(0.05, 1.0)
+        rep.append({"copies of half": o, "k estimated from pairs": len(src_), **{f"k {v}": round(min(Pp.get(v, Pg) / mid, 1), 3) for v in sorted(out.profile.unique())}})
+    print("\nk per PU copy, cross-half:\n" + pd.DataFrame(rep).to_string(index=False))
+    out = out.drop(columns="half")
     out.to_pickle(f"{D}/k_suc_pu_{AM}.pkl")
-    print(f"\nk per PU copy ({a.profile}):", out.groupby("profile")[["k", "k_lo", "k_hi"]].first().round(3).to_dict("index"))
+
