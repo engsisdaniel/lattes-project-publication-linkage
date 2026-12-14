@@ -21,6 +21,9 @@ Completeness k (protocol §6.3), one scenario per value of --k:
   suc      k per copy from the Sucupira positives (robustness/suc5_k.py; suc_lo / suc_hi: precision 1 / its lower bound).
 --ext-pos sucupira_hp adds the variant calx: recalibration with placebos (negatives) and the Sucupira positives of projects with
 up to 5 articles (soft label = precision lower bound), cross-fitted by half like cal. Requires robustness/suc4_precision.py.
+--ext-train (with --ext-pos) also fits beta with the Sucupira positives of the four training folds (soft label); its scenarios
+carry the k label <k>X (pi_ksucX_calx ...). Every Sucupira pair is then predicted by a beta that did not see it, and by a
+recalibration fitted on the other half.
 Columns produced: pi_k<label>_<raw|cal|calx> and post_k<label>_<raw|cal>, with label 1.0, 0.8, 0.45, cr ...
 
 Outputs: $DATA_DIR/pi_pu_<tag><A>.pkl (one pair per row, every pi column), $RESULTS_DIR/distribution_pu_<tag><A>.csv.
@@ -36,6 +39,8 @@ ap = argparse.ArgumentParser(); ap.add_argument("N", nargs="?", type=int, defaul
 ap.add_argument("--k", nargs="+", default=["cr", "1.0", "0.8", "0.6"])
 ap.add_argument("--ext-pos", choices=["sucupira_hp"], default=None,
                 help="also recalibrate with external positives (soft label = their precision), same cross-fit by half: columns *_calx")
+ap.add_argument("--ext-train", action="store_true",
+                help="with --ext-pos: also fit the classifier (beta) with the external positives of the training folds; adds the k labels <k>X")
 ap.add_argument("--ext-prec", type=float, default=None, help="precision of the external positives (default: suc4 lower bound, band 1-5)")
 args = ap.parse_args(); N = args.N; T = args.tag; AM = cfg.label(N)
 D = cfg.D; SEED = cfg.SEED
@@ -104,10 +109,13 @@ if args.ext_pos:
 out = p[["aid", "pid", "lattes", "declared", "h", "team_n"]].copy(); out["fold"] = fp
 res = []
 
-for rk, k in KS:
+RUNS = [(rk, k, False) for rk, k in KS] + ([(rk + "X", k, True) for rk, k in KS] if args.ext_pos and args.ext_train else [])
+for rk, k, xt in RUNS:
     eta = np.zeros(len(p)); g_c = np.zeros(c.nC); eta_a = np.zeros(len(pa)); eta_b = np.zeros(len(pb)); x0 = None
     for f in range(5):
-        b, g, ok = fit(k, c.X, wp=(fp != f).astype(float), wc=(fc != f).astype(float), x0=x0, **base)
+        mx = ext & (fp != f) if xt else np.zeros(len(p), bool)   # external positives of the training folds only
+        b, g, ok = fit(k, c.X, wp=(fp != f).astype(float), wc=(fc != f).astype(float), x0=x0,
+                       **(dict(Xpos=c.X[mx], wpos=np.ones(mx.sum()), rpos=rpos) if xt else {}), **base)
         x0 = np.concatenate([b, g])
         eta[fp == f] = c.X[fp == f] @ b; g_c[fc == f] = c.Z[fc == f] @ g
         eta_a[fa == f] = Xa[fa == f] @ b; eta_b[fb == f] = Xb[fb == f] @ b
