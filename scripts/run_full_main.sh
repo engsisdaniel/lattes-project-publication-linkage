@@ -22,11 +22,11 @@ step p06  pipeline/p06_features.py
 step p07  pipeline/p07_siblings.py
 step suc5 robustness/suc5_k.py
 step p08  pipeline/p08_distribution.py --k suc suc_lo suc_hi cr --ext-pos sucupira_hp --ext-train
-step kp   robustness/known_positives.py --pi pi_ksucX_calx
-step kpr  robustness/known_positives.py --pi pi_ksucX_raw
+step kp   robustness/known_positives.py --pi pi_ksucX_raw
+step kpr  robustness/known_positives.py --pi pi_ksucX_calx
 step kp0  robustness/known_positives.py --pi pi_ksuc_cal
 step p09  pipeline/p09_gamma_bounds.py --k-source suc --ext-train --gammas 1.25 1.5 2.0
 step p10  pipeline/p10_si1_test.py
 step p10s pipeline/p10_si1_test.py --source sucupira_hp
-step p11  pipeline/p11_bands.py --pi pi_ksucX_calx --k 0.45
+step p11  pipeline/p11_bands.py --pi pi_ksucX_raw --k 0.45
 echo "== done $(date '+%H:%M')"

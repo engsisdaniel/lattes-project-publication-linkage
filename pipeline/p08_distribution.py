@@ -27,6 +27,9 @@ recalibration fitted on the other half.
 Columns produced: pi_k<label>_<raw|cal|calx> and post_k<label>_<raw|cal>, with label 1.0, 0.8, 0.45, cr ...
 
 Outputs: $DATA_DIR/pi_pu_<tag><A>.pkl (one pair per row, every pi column), $RESULTS_DIR/distribution_pu_<tag><A>.csv.
+Main setup (Daniel, 2026-12-14): pi_ksucX_raw (k from Sucupira, classifier with the Sucupira hp positives, no recalibration:
+the placebo recalibration depends on the ratio placebos/pairs and vanishes on the whole database); totals are reported net of
+the placebo floor (links_per_copy_net). cal / calx are robustness.
 Usage: python pipeline/p08_distribution.py [N] [--tag sup] [--k cr 1.0 0.8 0.6]
 """
 from linkage import config as cfg
@@ -180,6 +183,7 @@ for rk, k, xt in RUNS:
                         floor_per_copy=pb_pi.mean() * ncand,
                         links_per_copy_prior=np.bincount(c.jc, pi, c.nC).mean(),
                         links_per_copy_post=np.bincount(c.jc, post, c.nC).mean(),
+                        links_per_copy_net=np.bincount(c.jc, pi, c.nC).mean() - pb_pi.mean() * ncand,   # prior minus the placebo floor
                         art_P0=P0.mean(), art_P1=P1.mean(), art_P2plus=(1 - P0 - P1).mean(), art_E_projects=En.mean(),
                         art_E_projects_undeclared=En[decl_art == 0].mean(), art_P2plus_undeclared=(1 - P0 - P1)[decl_art == 0].mean(),
                         art_declared_more_than_1=(pd.Series(c.s_obs).groupby(p.aid.values).sum() > 1)[decl_art == 1].mean()))
