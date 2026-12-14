@@ -29,6 +29,7 @@ pu = f"{D}/pairs_pu_{AM}.pkl"
 excl = set(pd.read_pickle(pu).lattes.unique()) if os.path.exists(pu) else set()
 H = U[U.h & U.suc_main & U.band.eq("1-5") & ~U.lattes.isin(excl)].copy()
 print(f"Sucupira hp pairs in h=1 copies: {len(H)} | projects {H.J.nunique()} | PU-sample researchers excluded: {len(excl)}", flush=True)
+if len(H) < 100: raise SystemExit("too few Sucupira hp pairs outside the PU sample")
 H["d_start"] = H.pub_year.astype(float) - H.t_start.astype(float)
 H["d_start bin"] = pd.cut(H.d_start, [-99, 0, 1, 2, 4, 99], labels=["<=0", "1", "2", "3-4", "5+"]).astype(str)   # by value (years tie)
 H["d_start tercile"] = pd.qcut(H.d_start.rank(method="first"), 3, labels=["T1", "T2", "T3"]).astype(str)
