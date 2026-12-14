@@ -137,5 +137,6 @@ for name, m in G:
         r["rec@0.5 CI95"] = f"[{np.nanquantile(bs, .025):.3f}; {np.nanquantile(bs, .975):.3f}]"
     L.append({"group": name, **r})
 show("C_pi_on_positives", pd.DataFrame(L).set_index("group"))
+os.makedirs(f"{D}/funding", exist_ok=True)
 p[p.K_all][["aid", "pid", "lattes", "s", "h", "sibling", "fap_txt", "fap_bv", "suc_hp", "suc_all", P]].to_pickle(f"{D}/funding/known_positives_{P}.pkl")
 print("\nset saved to", f"{D}/funding/known_positives_{P}.pkl")
