@@ -19,7 +19,9 @@ Completeness k (protocol §6.3), one scenario per value of --k:
   number   constant k (sensitivity scenarios; the pilot used 1.0, 0.8 and 0.6);
   cr       k per copy, from the copy's declaration profile, estimated by capture-recapture between sibling copies (p07);
   suc      k per copy from the Sucupira positives (robustness/suc5_k.py; suc_lo / suc_hi: precision 1 / its lower bound).
-Columns produced: pi_k<label>_<raw|cal> and post_k<label>_<raw|cal>, with label 1.0, 0.8, 0.45, cr ...
+--ext-pos sucupira_hp adds the variant calx: recalibration with placebos (negatives) and the Sucupira positives of projects with
+up to 5 articles (soft label = precision lower bound), cross-fitted by half like cal. Requires robustness/suc4_precision.py.
+Columns produced: pi_k<label>_<raw|cal|calx> and post_k<label>_<raw|cal>, with label 1.0, 0.8, 0.45, cr ...
 
 Outputs: $DATA_DIR/pi_pu_<tag><A>.pkl (one pair per row, every pi column), $RESULTS_DIR/distribution_pu_<tag><A>.csv.
 Usage: python pipeline/p08_distribution.py [N] [--tag sup] [--k cr 1.0 0.8 0.6]
@@ -32,6 +34,9 @@ from linkage.pu_common import load, placebos, fit
 
 ap = argparse.ArgumentParser(); ap.add_argument("N", nargs="?", type=int, default=cfg.SAMPLE); ap.add_argument("--tag", default="")
 ap.add_argument("--k", nargs="+", default=["cr", "1.0", "0.8", "0.6"])
+ap.add_argument("--ext-pos", choices=["sucupira_hp"], default=None,
+                help="also recalibrate with external positives (soft label = their precision), same cross-fit by half: columns *_calx")
+ap.add_argument("--ext-prec", type=float, default=None, help="precision of the external positives (default: suc4 lower bound, band 1-5)")
 args = ap.parse_args(); N = args.N; T = args.tag; AM = cfg.label(N)
 D = cfg.D; SEED = cfg.SEED
 t0 = time.time()
@@ -83,6 +88,19 @@ fb, fb2 = fold_of[pb.lattes].values, fold_of[pb.lattes_proj].values
 hp, hc, ha, hb = half(fp), half(fc), half(fa), np.where(half(fb) == half(fb2), half(fb), -1)
 
 base = dict(Z=c.Z, jc=c.jc, nC=c.nC, s_obs=c.s_obs, h_obs=c.h_obs)
+ext = np.zeros(len(p), bool); rpos = 1.0
+if args.ext_pos:
+    # Estimand (Daniel, 2026-12-14): a link is what a qualified informant (the researcher or the graduate program) would
+    # report, so the program's links are labels of the same target. Their precision against the researcher's criterion
+    # (< 1: umbrella projects) enters as a soft label. Each half is recalibrated with its own external positives and
+    # applied to the other half, so every evaluation on Sucupira (known_positives) is out of half.
+    su = pd.read_pickle(f"{D}/sucupira/pairs_main.pkl"); su = su[su.suc_main & su.band.eq("1-5")][["aid", "pid"]].drop_duplicates()
+    ext = p[["aid", "pid"]].merge(su.assign(_e=True), on=["aid", "pid"], how="left")._e.fillna(False).to_numpy(bool)
+    rpos = args.ext_prec
+    if rpos is None:
+        rpos = float(pd.read_csv(f"{cfg.results('sucupira')}/prec_sibling.csv").set_index("subset").loc["band 1-5", "precision lower bound"])
+    rpos = min(rpos, 1.0)
+    log(f"external positives ({args.ext_pos}): {ext.sum()} pairs, soft label {rpos:.3f}")
 out = p[["aid", "pid", "lattes", "declared", "h", "team_n"]].copy(); out["fold"] = fp
 res = []
 
@@ -108,8 +126,20 @@ for rk, k in KS:
         log(f"k={rk} recalibration on half {H}: a={ab[0]:.3f} b={ab[1]:.3f} converged={ok}")
     eta_cal_a = np.where(ha == 0, Xca @ cal[1], Xca @ cal[0])          # placebo recalibrated by the other half
     eta_cal_b = np.where(hb == 0, Xcb @ cal[1], np.where(hb == 1, Xcb @ cal[0], np.nan))
+    variants = [("raw", eta, g_c, eta_a, eta_b, None), ("cal", eta_cal, g_cal, eta_cal_a, eta_cal_b, cal)]
+    if args.ext_pos:
+        calx = {}; eta_x, g_x = np.zeros(len(p)), np.zeros(c.nC)
+        for H in (0, 1):
+            Xpl = np.vstack([Xca[ha == H], Xcb[hb == H]]); m = ext & (hp == H)
+            ab, g, ok = fit(k, Xc, wp=(hp == H).astype(float), wc=(hc == H).astype(float), x0=np.r_[0.0, 1.0, np.zeros(c.Z.shape[1])],
+                            Xpl=Xpl, wpl=np.ones(len(Xpl)), Xpos=Xc[m], wpos=np.ones(m.sum()), rpos=rpos, **base)
+            o = 1 - H; calx[H] = ab
+            eta_x[hp == o] = Xc[hp == o] @ ab; g_x[hc == o] = c.Z[hc == o] @ g
+            log(f"k={rk} recalibration with external positives on half {H}: a={ab[0]:.3f} b={ab[1]:.3f} n_ext={m.sum()} converged={ok}")
+        variants.append(("calx", eta_x, g_x, np.where(ha == 0, Xca @ calx[1], Xca @ calx[0]),
+                         np.where(hb == 0, Xcb @ calx[1], np.where(hb == 1, Xcb @ calx[0], np.nan)), calx))
 
-    for name, et, gg, ea, eb in [("raw", eta, g_c, eta_a, eta_b), ("cal", eta_cal, g_cal, eta_cal_a, eta_cal_b)]:
+    for name, et, gg, ea, eb, cv in variants:
         pi = expit(et); pc = expit(gg)[c.jc]
         q = np.clip(k * pi, 0, 1 - 1e-12); l1q = np.log1p(-q)
         R = np.exp(np.bincount(c.jc, l1q, c.nC))[c.jc]; R_i = R / (1 - q)
@@ -132,8 +162,9 @@ for rk, k in KS:
         mrr = (1 / order[order.s == 1].groupby("aid").pos.min()).mean()
         ncand = np.bincount(c.jc, minlength=c.nC).mean()
         res.append(dict(k=rk, recalibration=name,
-                        a_b_half0=None if name == "raw" else f"{cal[0][0]:.2f}; {cal[0][1]:.2f}",
-                        a_b_half1=None if name == "raw" else f"{cal[1][0]:.2f}; {cal[1][1]:.2f}",
+                        a_b_half0=None if cv is None else f"{cv[0][0]:.2f}; {cv[0][1]:.2f}",
+                        a_b_half1=None if cv is None else f"{cv[1][0]:.2f}; {cv[1][1]:.2f}",
+                        pi_ext_pos=pi[ext].mean() if ext.any() else np.nan,
                         mrr_declared=mrr,
                         pi_declared=pi[d].mean(), pi_declared_with_team=pi[d & ~no_team].mean(), pi_declared_no_team=pi[d & no_team].mean(),
                         pi_undeclared=pi[~d].mean(), pi_undeclared_no_team=pi[~d & no_team].mean(),

@@ -112,8 +112,9 @@ def placebos(ctx, N, D, SEED, tag=""):
     return pa, pb
 
 
-def nll(theta, k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl=None, wpl=None):
-    """Negative log-likelihood of the two-stage model with completeness k; optional known-negatives term (placebos)."""
+def nll(theta, k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl=None, wpl=None, Xpos=None, wpos=None, rpos=None):
+    """Negative log-likelihood of the two-stage model with completeness k; optional known-negatives term (placebos) and
+    external positives with soft label rpos (= their precision): sum wpos [rpos ln pi + (1 - rpos) ln(1 - pi)]."""
     kb = X.shape[1]; b, g = theta[:kb], theta[kb:]
     pi = expit(X @ b); q = np.clip(k * pi, 1e-12, 1 - 1e-12); pc = expit(Z @ g)
     l1q = np.log1p(-q); R = np.exp(np.bincount(jc, l1q, nC)); den = np.clip(1 - pc * (1 - R), 1e-12, None)
@@ -126,13 +127,16 @@ def nll(theta, k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl=None, wpl=None):
     gb = X.T @ (wp * gp)
     if Xpl is not None:
         ppl = expit(Xpl @ b); ll += (wpl * np.log1p(-np.clip(ppl, 0, 1 - 1e-12))).sum(); gb = gb - Xpl.T @ (wpl * ppl)
+    if Xpos is not None:
+        pp_ = np.clip(expit(Xpos @ b), 1e-12, 1 - 1e-12)
+        ll += (wpos * (rpos * np.log(pp_) + (1 - rpos) * np.log1p(-pp_))).sum(); gb = gb + Xpos.T @ (wpos * (rpos - pp_))
     return -ll, -np.concatenate([gb, Z.T @ (wc * gc)])
 
 
-def fit(k, X, Z, jc, nC, s_obs, h_obs, wp, wc, x0=None, Xpl=None, wpl=None):
+def fit(k, X, Z, jc, nC, s_obs, h_obs, wp, wc, x0=None, Xpl=None, wpl=None, Xpos=None, wpos=None, rpos=None):
     th0 = np.zeros(X.shape[1] + Z.shape[1]) if x0 is None else x0
-    r = minimize(nll, th0, args=(k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl, wpl), jac=True, method="L-BFGS-B", options={"maxiter": 3000})
+    r = minimize(nll, th0, args=(k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl, wpl, Xpos, wpos, rpos), jac=True, method="L-BFGS-B", options={"maxiter": 3000})
     for _ in range(3):   # premature stop of the line search: restart from the point reached
         if r.success: break
-        r = minimize(nll, r.x, args=(k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl, wpl), jac=True, method="L-BFGS-B", options={"maxiter": 3000})
+        r = minimize(nll, r.x, args=(k, X, Z, jc, nC, s_obs, h_obs, wp, wc, Xpl, wpl, Xpos, wpos, rpos), jac=True, method="L-BFGS-B", options={"maxiter": 3000})
     return r.x[:X.shape[1]], r.x[X.shape[1]:], r.success

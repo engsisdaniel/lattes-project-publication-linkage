@@ -59,7 +59,11 @@ def profiles(df):
     df["none"] = "total"
     return df
 U = profiles(U)
-HP = U[U.h & U.suc_main & (U.band == "1-5")]
+# researchers of the PU sample are left out: their Sucupira pairs recalibrate pi (p08 --ext-pos), so k comes from others
+pu_ = f"{D}/pairs_pu_{AM}.pkl"
+EXCL = set(pd.read_pickle(pu_).lattes.unique()) if os.path.exists(pu_) else set()
+print(f"PU-sample researchers excluded from the estimation: {len(EXCL)}", flush=True)
+HP = U[U.h & U.suc_main & (U.band == "1-5") & ~U.lattes.isin(EXCL)]
 def kci(d):
     ix = d.groupby("J").indices; L = list(ix); y = d.s.values.astype(float)
     bs = [y[np.concatenate([ix[k] for k in rng.choice(L, len(L))])].mean() for _ in range(a.B)]
@@ -75,7 +79,7 @@ K1 = pd.DataFrame(rows); show("ratio_by_profile", K1)
 
 # ---------------- 2. three lists in the sibling universe ----------------
 T = pd.read_pickle(f"{S}/sibling_universe.pkl")
-T = T[T.band == "1-5"].copy()
+T = T[(T.band == "1-5") & ~T.lattes.isin(EXCL)].copy()
 T["o"] = T.s.astype(int); T["b"] = T.sib_s.astype(int); T["c"] = T.suc_main.astype(int)
 CELLS = [(o, b, c) for o in (0, 1) for b in (0, 1) for c in (0, 1) if (o, b, c) != (0, 0, 0)]
 TERMS = {"indep": [], "o*b": [("o", "b")], "o*b + o*c": [("o", "b"), ("o", "c")], "o*b + b*c": [("o", "b"), ("b", "c")],
