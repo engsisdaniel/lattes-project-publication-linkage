@@ -16,7 +16,8 @@ with the p07 criterion, while ~80% of the articles find their production. This s
      no_copies    the owner has no RESEARCH copy at all in the development set
    by Sucupira role (principal), nature, start period. Examples per class (names only, no Lattes ID) for inspection.
    Start years of the exact-name matches: does Sucupira register the start in the program (e.g. 2013) instead of the real one?
-2. Variants: p07 (main) and ext = p07 | year+-1 | year_far | contained (sensitivity). Universe as in suc2 for ext, with the
+2. Variants: main = p07 | year+-1 (difflib >= 0.9, |start year difference| <= 1; decided 2026-12-14, because the start years
+   of exact-name matches differ by 1 in 14.5% of the cases), p07 strict (comparison) and ext = main | year_far | contained. Universe as in suc2 for ext, with the
    variant flags, saved for stage 5.
 3. Blocking recall against an external source: share of the Sucupira pairs inside the pipeline window [t_start - D1, t_end + D2],
    with the side on which the others fall; compared with the declared pairs of the same universe.
@@ -116,18 +117,20 @@ show("examples", pd.DataFrame(E))
 
 # ---------------- 2. universe for the ext variant ----------------
 EXT = ["p07", "year+-1", "year_far", "contained"]
+MAIN = ["p07", "year+-1"]   # main rule (Daniel, 2026-12-14): difflib >= 0.9 and |start year difference| <= 1; p07 strict for comparison
 pm = pc[pc.cls.isin(EXT)].copy()
-pm["v_p07"] = pm.cls == "p07"
-pm = pm.groupby(["id_projeto", "lattes", "pid"]).agg(v_p07=("v_p07", "max"), cls=("cls", "first")).reset_index()
+pm["v_p07"] = pm.cls == "p07"; pm["v_main"] = pm.cls.isin(MAIN)
+pm = pm.groupby(["id_projeto", "lattes", "pid"]).agg(v_p07=("v_p07", "max"), v_main=("v_main", "max"), cls=("cls", "first")).reset_index()
 con.register("pm", pm)
 con.execute("""create table u0 as
-  select m.aid, pm.pid, m.lattes, pm.id_projeto J, pm.v_p07, pm.cls, p.id_programa, m.pub_year, (m.id_projeto = pm.id_projeto) suc
+  select m.aid, pm.pid, m.lattes, pm.id_projeto J, pm.v_p07, pm.v_main, pm.cls, p.id_programa, m.pub_year, (m.id_projeto = pm.id_projeto) suc
   from pm join proj p using (id_projeto)
   join amatch m on m.lattes = pm.lattes and m.id_programa = p.id_programa and list_contains(p.yrs, m.ano_base)""")
 con.execute(f"""create table U as
   select u.aid, u.pid, any_value(u.lattes) lattes, list(distinct u.J) Js, any_value(u.id_programa) id_programa,
          any_value(u.pub_year) pub_year, bool_or(coalesce(u.suc, false)) suc,
          bool_or(coalesce(u.suc, false) and u.v_p07) suc_p07, bool_or(u.v_p07) in_p07,
+         bool_or(coalesce(u.suc, false) and u.v_main) suc_main, bool_or(u.v_main) in_main,
          (d.aid is not null) s, (h.pid is not null) h, any_value(c.t_start) t_start, any_value(c.t_end_imp) t_end_imp,
          any_value(c.lead) lead
   from u0 u join cop c using (pid)
@@ -139,11 +142,12 @@ assert not (set(U.lattes) & test), "universe contains a test CV"
 U["in_window"] = U.pub_year.between(U.t_start - D1, U.t_end_imp + D2)
 U["before"] = U.pub_year < U.t_start - D1; U["after"] = U.pub_year > U.t_end_imp + D2
 U.to_pickle(f"{S}/universe_ext.pkl")
-log(f"universe (ext): {len(U)} pairs | p07 subset {U.in_p07.mean():.3f} | suc {U.suc.mean():.3f}")
+log(f"universe (ext): {len(U)} pairs | main subset {U.in_main.mean():.3f} | p07 subset {U.in_p07.mean():.3f} | suc {U.suc.mean():.3f}")
 
 # ---------------- 3. blocking recall ----------------
 B = []
-for name, m in [("Sucupira pairs (ext)", U.suc), ("Sucupira pairs (p07)", U.suc_p07), ("declared pairs, same universe", U.s),
+for name, m in [("Sucupira pairs (main)", U.suc_main), ("Sucupira pairs (ext)", U.suc), ("Sucupira pairs (p07)", U.suc_p07),
+                ("declared pairs, main universe", U.s & U.in_main), ("declared pairs, same universe", U.s),
                 ("declared pairs, p07 universe", U.s & U.in_p07)]:
     d = U[m]
     B.append({"set": name, "pairs": len(d), "in window": d.in_window.mean(), "before start-1": d.before.mean(),
@@ -165,9 +169,9 @@ W["pub"] = pd.cut(W.pub_year, [0, 2016, 2020, 3000], labels=["2013-16", "2017-20
 W["pq"] = np.where(W.lattes.isin(pq), "PQ", "non-PQ") if pq else "n/a"
 Y = []
 def y(sub, st, v, d):
-    Y.append({"subset": sub, "stratum": st, "value": v, "suc pairs (ext)": int(d.suc.sum()), "suc pairs (p07)": int(d.suc_p07.sum()),
-              "copies with suc": d[d.suc].pid.nunique(), "researchers": d[d.suc].lattes.nunique(),
-              "P(s=1|suc)": d[d.suc].s.mean() if d.suc.any() else np.nan})
+    Y.append({"subset": sub, "stratum": st, "value": v, "suc pairs (main)": int(d.suc_main.sum()), "suc pairs (ext)": int(d.suc.sum()), "suc pairs (p07)": int(d.suc_p07.sum()),
+              "copies with suc (main)": d[d.suc_main].pid.nunique(), "researchers (main)": d[d.suc_main].lattes.nunique(),
+              "P(s=1|suc main)": d[d.suc_main].s.mean() if d.suc_main.any() else np.nan})
 for hv, dh in W.groupby("h"):
     lab = "h=1" if hv else "h=0"; y(lab, "all", "all", dh)
     for st in ("coord", "period", "pub", "pq"):
@@ -176,8 +180,8 @@ show("yield", pd.DataFrame(Y))
 pu = f"{D}/pairs_pu_{AM}.pkl"
 if os.path.exists(pu):
     P = pd.read_pickle(pu)[["aid", "pid", "declared", "h"]]
-    M = P.merge(U[["aid", "pid", "suc", "suc_p07"]], on=["aid", "pid"], how="left").fillna({"suc": False, "suc_p07": False})
-    show("yield_pu_sample", M.groupby("h").agg(pairs=("aid", "size"), suc_ext=("suc", "sum"), suc_p07=("suc_p07", "sum"),
+    M = P.merge(U[["aid", "pid", "suc", "suc_p07", "suc_main"]], on=["aid", "pid"], how="left").fillna({"suc": False, "suc_p07": False, "suc_main": False})
+    show("yield_pu_sample", M.groupby("h").agg(pairs=("aid", "size"), suc_main=("suc_main", "sum"), suc_ext=("suc", "sum"), suc_p07=("suc_p07", "sum"),
          declared=("declared", "sum")).reset_index().assign(sample=AM))
 else:
     print(f"\n(no {pu}: run pipeline/p03_sample.py for the yield inside the PU sample)")
