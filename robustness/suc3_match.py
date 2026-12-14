@@ -48,8 +48,14 @@ con.execute("""create table jl as select distinct m.id_projeto, m.lattes, m.prin
   p.natureza, p.situacao from pmem m join proj p using (id_projeto)
   where exists (select 1 from amatch x where x.lattes = m.lattes and x.id_programa = p.id_programa)""")
 jl = con.execute("select * from jl").fetchdf()
-cand = con.execute("select j.id_projeto, j.lattes, j.sn, j.start_year, c.pid, c.nn, c.t_start from jl j join cop c using (lattes)").fetchdf()
-log(f"(project, owner) pairs: {len(jl)} | owner copies to compare: {len(cand)}")
+jl["start_year"] = jl.start_year.astype(float)
+cache = f"{S}/proj_copy_sim.pkl"     # the similarities take ~30 min on the whole development set: reused if present
+if os.path.exists(cache):
+    cand = pd.read_pickle(cache); log(f"similarities read from {cache} ({len(cand)} rows)")
+else:
+    cand = con.execute("""select j.id_projeto, j.lattes, j.sn, j.start_year, c.pid, c.nn, c.t_start from jl j join cop c using (lattes)
+      order by 1, 2, 5""").fetchdf()
+    log(f"(project, owner) pairs: {len(jl)} | owner copies to compare: {len(cand)}")
 
 def sim(x, y):
     if x == y: return 1.0
@@ -57,13 +63,18 @@ def sim(x, y):
     if m.real_quick_ratio() < 0.7 or m.quick_ratio() < 0.7: return 0.0
     return m.ratio()
 sn, nn = cand.sn.fillna("").values, cand.nn.fillna("").values
-cand["sim"] = [sim(x, y) for x, y in zip(sn, nn)]
-log("similarities done")
+if "sim" not in cand:
+    cand["sim"] = [sim(x, y) for x, y in zip(sn, nn)]
+    assert not (set(cand.lattes) & test)
+    cand.to_pickle(cache); log("similarities done, cached")
+for c_ in ("start_year", "t_start"): cand[c_] = cand[c_].astype(float)   # nullable ints -> float (NaN = missing year)
 cand["dy"] = (cand.t_start - cand.start_year).abs()
 cand["contained"] = [(x in y or y in x) and min(len(x), len(y)) >= 25 for x, y in zip(sn, nn)]
-hi = cand.sim >= a.sim; near = cand.dy <= 1
-rules = [("p07", hi & (cand.dy == 0)), ("year+-1", hi & (cand.dy == 1)), ("year_far", hi & ~near),
-         ("contained", cand.contained & near), ("sim_0.8", (cand.sim >= 0.8) & ~hi & near), ("sim_0.7", (cand.sim >= 0.7) & (cand.sim < 0.8) & near)]
+hi = (cand.sim >= a.sim).to_numpy(bool); near = (cand.dy <= 1).to_numpy(bool)
+dy0 = (cand.dy == 0).to_numpy(bool); dy1 = (cand.dy == 1).to_numpy(bool); sv = cand.sim.to_numpy(float)
+ct = cand.contained.to_numpy(bool)
+rules = [("p07", hi & dy0), ("year+-1", hi & dy1), ("year_far", hi & ~near),
+         ("contained", ct & near), ("sim_0.8", (sv >= 0.8) & ~hi & near), ("sim_0.7", (sv >= 0.7) & (sv < 0.8) & near)]
 cand["cls"] = np.select([m for _, m in rules], [n for n, _ in rules], "none")
 order = {n: i for i, (n, _) in enumerate(rules)}; order["none"] = 99
 cand["rank"] = cand.cls.map(order)
