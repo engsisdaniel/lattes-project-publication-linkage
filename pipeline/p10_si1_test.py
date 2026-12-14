@@ -11,7 +11,10 @@ Tests (logistic s ~ g + x on the known positives):
 Caveats: only projects with several members who declare (~11% of the copies); y = 1 comes from the colleague, so the test
 cannot see a bias shared by both; it depends on the matching between copies (D5).
 
-Usage: python pipeline/p10_si1_test.py [--tag ""] [--B 1000]
+--source sucupira_hp uses the Sucupira positives instead (external to Lattes, many more pairs, precision >= 0.85): output
+si1_test_pu_<tag><A>_sucupira_hp.csv. Report it beside the sibling test, never alone.
+
+Usage: python pipeline/p10_si1_test.py [--tag ""] [--B 1000] [--source sibling|sucupira_hp]
 """
 from linkage import config as cfg
 import argparse, os
@@ -23,6 +26,8 @@ from linkage.pu_common import GV
 
 ap = argparse.ArgumentParser(); ap.add_argument("N", nargs="?", type=int, default=cfg.SAMPLE)
 ap.add_argument("--tag", default=""); ap.add_argument("--B", type=int, default=1000)
+ap.add_argument("--source", default="sibling", choices=["sibling", "sucupira_hp"],
+                help="known positives: sibling copies (p07) or Sucupira, projects with up to 5 articles (robustness/suc4_precision.py)")
 args = ap.parse_args()
 D = cfg.D; N = args.N; AM = cfg.label(N); SEED = cfg.SEED
 XF = ["cos", "csls3", "team_n", "team_fmem", "team_faut", "coord_author", "inside", "d_start", "log_ncand", "desc_empty"]
@@ -34,7 +39,11 @@ f["g_sen"] = np.select([sen.isna() | (sen < 0), sen < 10], ["before PhD", "0-9 y
 f["g_cohort"] = np.where(f.t_start < 2010, "up to 2009", "2010+")              # 2 classes: the sample is small
 f["g_coord"] = np.where(f.owner_is_lead.fillna(False).astype(bool), "coordinator", "member")
 f["g_pq"] = np.where(f.pq, "PQ", "non-PQ")
-j = pd.read_pickle(f"{D}/decl_siblings_pu_{AM}.pkl")[["aid", "pid"]]
+if args.source == "sibling":
+    j = pd.read_pickle(f"{D}/decl_siblings_pu_{AM}.pkl")[["aid", "pid"]]
+else:   # precision < 1 (lower bound 0.85): false positives have s = 0 and low x, so the test leans towards rejecting SI-1
+    j = pd.read_pickle(f"{D}/sucupira/pairs_main.pkl")
+    j = j[j.suc_main & j.band.eq("1-5")][["aid", "pid"]].drop_duplicates()
 k = f.merge(j, on=["aid", "pid"]).reset_index(drop=True)
 
 
@@ -74,4 +83,5 @@ for name, d in [("T1 all known positives", k), ("T2 owner copy filled (h=1)", k[
         print(f"  {xf:12s} coef {b1[M0.shape[1] + i_]:+.2f} [{lo:+.2f}; {hi:+.2f}]  declaration by tercile: "
               + " / ".join(f"{rate.get(t_, np.nan):.2f}" for t_ in ("low", "mid", "high")))
 os.makedirs(cfg.RES, exist_ok=True)
-pd.DataFrame(L).to_csv(f"{cfg.RES}/si1_test_pu_{args.tag}{AM}.csv", index=False)
+SUF = "" if args.source == "sibling" else f"_{args.source}"
+pd.DataFrame(L).to_csv(f"{cfg.RES}/si1_test_pu_{args.tag}{AM}{SUF}.csv", index=False)

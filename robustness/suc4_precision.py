@@ -17,6 +17,7 @@ Tables (results/sucupira/prec_*.csv):
                distance between publication and project start, number of Sucupira projects of the owner in the program
   sibling      the 2x2 owner x Sucupira in the sibling universe, and the ratio (lower bound of the precision), overall and
                by umbrella band
+Saved for stage 6: $DATA_DIR/sucupira/pairs_main.pkl (main universe in the window) and sibling_universe.pkl.
 Usage: python robustness/suc4_precision.py [--B 500]
 """
 from linkage import config as cfg
@@ -116,5 +117,7 @@ for name, d in [("all", T)] + [(f"band {b}", T[T.band == b]) for b in BL] + \
 show("sibling", pd.DataFrame(rows))
 show("sibling_2x2", T.groupby([T.s.astype(int).rename("owner"), T.sib_s.rename("sibling"), T.suc_main.astype(int).rename("sucupira")]).size()
      .rename("pairs").reset_index())
-U[["aid", "pid", "lattes", "J", "suc_main", "s", "h", "n_prod", "band", "natureza", "principal"]].to_pickle(f"{S}/pairs_main.pkl")
+U[["aid", "pid", "lattes", "J", "id_programa", "suc_main", "s", "h", "n_prod", "band", "natureza", "principal", "pub_year",
+   "t_start", "lead"]].to_pickle(f"{S}/pairs_main.pkl")
+T[["aid", "pid", "lattes", "J", "band", "suc_main", "s", "sib_s", "t_start", "lead"]].to_pickle(f"{S}/sibling_universe.pkl")
 log("tables in", R)

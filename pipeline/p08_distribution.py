@@ -17,7 +17,8 @@ with and without recalibration by the placebos.
 
 Completeness k (protocol §6.3), one scenario per value of --k:
   number   constant k (sensitivity scenarios; the pilot used 1.0, 0.8 and 0.6);
-  cr       k per copy, from the copy's declaration profile, estimated by capture-recapture between sibling copies (p07).
+  cr       k per copy, from the copy's declaration profile, estimated by capture-recapture between sibling copies (p07);
+  suc      k per copy from the Sucupira positives (robustness/suc5_k.py; suc_lo / suc_hi: precision 1 / its lower bound).
 Columns produced: pi_k<label>_<raw|cal> and post_k<label>_<raw|cal>, with label 1.0, 0.8, 0.45, cr ...
 
 Outputs: $DATA_DIR/pi_pu_<tag><A>.pkl (one pair per row, every pi column), $RESULTS_DIR/distribution_pu_<tag><A>.csv.
@@ -53,6 +54,14 @@ for v in args.k:
         kv = p.pid.map(kc).values.astype(float)
         if np.isnan(kv).any(): raise SystemExit("k_cr has no value for some copy: redo p07 with the same sample")
         KS.append(("cr", kv))
+    elif v in ("suc", "suc_lo", "suc_hi"):
+        k_file = f"{D}/k_suc_pu_{AM}.pkl"
+        if not os.path.exists(k_file):
+            print(f"WARNING: {k_file} does not exist (run robustness/suc5_k.py); scenario '{v}' skipped", flush=True); continue
+        col = {"suc": "k", "suc_lo": "k_lo", "suc_hi": "k_hi"}[v]
+        kv = p.pid.map(pd.read_pickle(k_file).set_index("pid")[col]).values.astype(float)
+        if np.isnan(kv).any(): raise SystemExit("k_suc has no value for some copy: redo suc5_k with the same sample")
+        KS.append((v, kv))
     else:
         KS.append((klabel(float(v)), float(v)))
 log("k scenarios:", [r for r, _ in KS])

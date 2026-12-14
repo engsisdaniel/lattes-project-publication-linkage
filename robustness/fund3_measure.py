@@ -8,7 +8,8 @@ Measures:
   (d) ceiling: fraction of the pairs and of the declared pairs that the evidence can cover;
   gain: precision x coverage (as robustness/encoder_precision.py), pi alone x pi + evidence, out of fold by researcher (D4),
         split into evaluable pairs (funded with a number on both sides) and the rest;
-  extra: third list for capture-recapture (completeness k) and SI-1 test on the pairs with evidence.
+  extra: third list for capture-recapture (completeness k) and SI-1 test on the pairs with evidence. The declared fraction among
+         the E1 pairs is prec x k, not k: the table also shows it divided by the FAPESP precision (0.6 [0.47; 0.85]).
 Outputs: results/funding/*.csv and a summary on the terminal.
 Usage: python robustness/fund3_measure.py [--pi pi_k0.8_cal]
 """
@@ -229,7 +230,10 @@ if len(e1):
     gp = e1.groupby("pid").agg(n=("declared", "size"), d=("declared", "sum"))
     bs = [gp.iloc[rng.integers(0, len(gp), len(gp))].pipe(lambda g: g.d.sum() / g.n.sum()) for _ in range(args.B)]
     show("k_third_list", pd.DataFrame({"E1 pairs in h=1 copies": [len(e1)], "copies": [len(gp)],
-            "k (declared fraction)": [e1.declared.mean()], "CI2.5": [np.quantile(bs, .025)], "CI97.5": [np.quantile(bs, .975)]}))
+            "k (declared fraction)": [e1.declared.mean()], "CI2.5": [np.quantile(bs, .025)], "CI97.5": [np.quantile(bs, .975)],
+            # the declared fraction is prec x k, not k (FAPESP pairs have precision ~0.6 [0.47; 0.85]): k = fraction / prec
+            "k = fraction / 0.6": [min(e1.declared.mean() / 0.6, 1)], "k if prec 0.85": [min(e1.declared.mean() / 0.85, 1)],
+            "k if prec 0.47": [min(e1.declared.mean() / 0.47, 1)]}))
 
 # ---------------- SI-1: on the E1 pairs, does x predict the declaration? ----------------
 try:
