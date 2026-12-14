@@ -3,20 +3,33 @@
 #   k from Sucupira by period (suc5_k, cross-half), classifier and recalibration with the Sucupira hp positives
 #   (p08 --ext-pos sucupira_hp --ext-train, cross-fitted), Gamma bounds 1.5 (main) and 2 (conservative; suc6_gamma on s2000).
 # Robustness kept in the same run: k from siblings (cr) and the versions without Sucupira (cal).
-# Requires p00-p02 and the Sucupira stages suc1-suc4 (they do not depend on SAMPLE). Logs in logs_all/.
-# Usage: sh scripts/run_full_main.sh [first_step]   (e.g. "p08" to resume from p08)
+# Project identity (D5, 2026-12-14): ent1 extracts the deduplicated projects, p02 merges the copies and writes the clusters,
+# p07 uses them for siblings (cap 20). p02 changes the project ids, so the caches keyed by them are removed first.
+# Requires p00-p01 and suc1 (Sucupira extraction). Logs in logs_all/.
+# Usage: sh scripts/run_full_main.sh [first_step]   (e.g. "p08" to resume from p08; default: ent1, the whole chain)
 set -e
 P=${PYTHON:-python}
 cd "$(dirname "$0")/.."
 export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" SAMPLE=0
 mkdir -p logs_all
-FROM=${1:-p03}; go=0
+FROM=${1:-ent1}; go=0
+D=$("$P" -c "from linkage import config as c; print(c.D)")
 step() { name=$1; shift
   [ "$name" = "$FROM" ] && go=1
   [ $go = 1 ] || { echo "== skip $name"; return 0; }
-  echo "== $name $(date '+%H:%M')"; "$P" -u "$@" 2>&1 | tee -a "logs_all/$name.log"; }
+  echo "== $name $(date '+%H:%M')"
+  { "$P" -u "$@" 2>&1 && echo 0 > logs_all/.rc || echo $? > logs_all/.rc; } | tee -a "logs_all/$name.log"
+  [ "$(cat logs_all/.rc)" = 0 ] || { echo "== FAILED at $name (resume with: sh scripts/run_full_main.sh $name)"; exit 1; }; }
 
+if [ "$FROM" = ent1 ]; then
+  echo "== removing caches keyed by the old project ids"
+  rm -fv "$D"/sucupira/proj_copy_sim.pkl "$D"/vectors_pu_*all.npz "$D"/placebos_pu_*all.pkl "$D"/siblings_pu_all.csv.gz
+fi
+step ent1 robustness/ent1_extract.py
+step p02  pipeline/p02_candidates.py
 step p03  pipeline/p03_sample.py
+step suc3 robustness/suc3_match.py
+step suc4 robustness/suc4_precision.py
 step p04  pipeline/p04_teams.py
 step p06  pipeline/p06_features.py
 step p07  pipeline/p07_siblings.py

@@ -12,7 +12,7 @@ Tables (results/entity/*.csv):
   siblings      cross-researcher copies in the same cluster against the p07 rule (difflib >= 0.9 and same start year),
                 by cluster size band: how many cluster-siblings p07 misses, how many p07 siblings fall in other clusters
   examples      sample of cluster-siblings that p07 does not catch, and of large clusters
-Output: $DATA_DIR/entity/pid_cluster.pkl (pid, cluster, n_researchers of the cluster)
+Diagnostic only (the pipeline's project identity is built in p02 from the same file).
 Usage: python robustness/ent2_match.py [--sample 200000]
 """
 from linkage import config as cfg
@@ -95,5 +95,3 @@ log(f"copies with identical name and start year in different researchers: same c
 ex = pd.concat([sib[~sib.p07 & sib.overlap].sample(min(15, (~sib.p07 & sib.overlap).sum()), random_state=1).assign(kind="cluster-sibling missed by p07"),
                 sib[sib.n_res > 50].sample(min(10, (sib.n_res > 50).sum()), random_state=1).assign(kind="large cluster")])
 show("examples", ex[["kind", "n_res", "sa", "sb", "sim", "na", "nb"]])
-pc[["pid", "cluster", "n_res"]].to_pickle(f"{E}/pid_cluster.pkl")
-log("written", f"{E}/pid_cluster.pkl")

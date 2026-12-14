@@ -103,7 +103,7 @@ The locked test set (20% of the CVs, by hash with a fixed seed) is the same in b
 |---|---|---|
 | `p00_extract` | extracts CVs, articles, declarations and projects from the raw database (read-only) | `$DATA_DIR/*.csv.gz` |
 | `p01_split` | draws the locked test set by CV (D4) and measures coauthorship leakage | `split/test_researchers.csv`, `split/*.json` |
-| `p02_candidates` | project copies, articles, declarations, queries and candidate pairs in development | `$DATA_DIR/linkage.duckdb` |
+| `p02_candidates` | project copies (HTML entities decoded; copies of the same researcher in the same deduplicated-project cluster with overlapping windows merged, D5), articles, declarations, queries and candidate pairs in development | `$DATA_DIR/linkage.duckdb`, `$DATA_DIR/entity/pid_cluster.pkl` |
 | `p03_sample` | sample **not** selected by declaration, with researcher strata (SI-1) | `pairs_pu_<A>.pkl`, `strata_pu_<A>.pkl` |
 | `p04_teams` | project teams and article authors, with names (D5) | `members_pu_<A>.csv.gz`, `authors_pu_<A>.csv.gz` |
 | `p05_train_text` | optional: fine-tunes MiniLM on the declared pairs (GPU recommended) | `$DATA_DIR/minilm_sup/` |
