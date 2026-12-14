@@ -51,6 +51,7 @@ The exact environment of the pilot (Intel Mac, Python 3.12) is in `requirements-
 | `LATTES_TABLE_FELLOWS`, `LATTES_PQ_DB` | `bolsistas`, empty | CNPq PQ fellows (column `id_lattes`) and the database that holds them (server: `public.bolsistas` in `produtividade_cnpq`); `none` runs without the PQ stratum |
 | `PQ_FILE` | empty | alternative to the table: CSV with a `lattes` column listing the PQ fellows |
 | `LATTES_TABLE_SUC_*`, `LATTES_SUC_DB` | server names, empty | Sucupira tables (server only), read by `robustness/suc*.py`; see `linkage/db.py` |
+| `LATTES_TABLE_DEDUP_PROJECTS`, `LATTES_DEDUP_DB` | `public.research_projects`, `daniel_testes` | deduplicated projects (deduply_app), read by `robustness/ent*.py` (D5) |
 | `OPENALEX_API_KEY`, `CROSSREF_MAILTO` | empty | optional, only for the robustness scripts that query OpenAlex/Crossref |
 
 ### Database access is read-only

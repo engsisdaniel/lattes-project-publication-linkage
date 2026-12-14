@@ -31,6 +31,7 @@ USER = os.environ.get("LATTES_PG_USER", "postgres").strip() or "postgres"
 DATABASE = os.environ.get("LATTES_PG_DB", "tarrafadb_lattes").strip() or "tarrafadb_lattes"
 PQ_DATABASE = os.environ.get("LATTES_PQ_DB", "").strip()   # empty: same database as the CVs
 SUC_DATABASE = os.environ.get("LATTES_SUC_DB", "").strip() or None   # empty: same database as the CVs
+DEDUP_DATABASE = os.environ.get("LATTES_DEDUP_DB", "daniel_testes").strip() or None   # deduplicated projects (deduply_app)
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?")
 
 
@@ -47,7 +48,8 @@ TABLES = {"__CVS__": _table("LATTES_TABLE_CVS", "curriculos_completos"),
           "__SUC_PROD__": _table("LATTES_TABLE_SUC_PRODUCTIONS", "public.sucupira_producoes"),
           "__SUC_PROD_RAW__": _table("LATTES_TABLE_SUC_PROD_RAW", "bruto_sucupira.producoes_completas"),
           "__SUC_PROJ_RAW__": _table("LATTES_TABLE_SUC_PROJ_RAW", "bruto_sucupira.projetos_completos"),
-          "__SUC_TEACHERS__": _table("LATTES_TABLE_SUC_TEACHERS", "public.sucupira_docentes")}
+          "__SUC_TEACHERS__": _table("LATTES_TABLE_SUC_TEACHERS", "public.sucupira_docentes"),
+          "__DEDUP_PROJ__": _table("LATTES_TABLE_DEDUP_PROJECTS", "public.research_projects")}
 
 
 _READ_ONLY = re.compile(r"^\s*copy\s*\(\s*(select|with)\b.*\)\s*to\s+stdout\b[^;]*;?\s*$", re.I | re.S)
