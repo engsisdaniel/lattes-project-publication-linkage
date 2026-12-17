@@ -5,8 +5,10 @@ Instrument: the reader of the article "O que o pesquisador diz de si e o que pro
 (default ./area_reader at the repository root; it is not versioned). The reader is Portuguese-only and does not translate:
 English titles match only what coincides with the vocabulary, so coverage is reported by language.
 
-Profiles: mu_i (article title) and mu_j (project name + description, read as two texts), membership 0-1 in the 82 CNPq
-areas plus the 9 broad areas ("GA:"). Similarity t_ij = cosine of the two profiles. Absolute t does not enter the model (D2):
+Profile mu_j of the project (name + description, read as two texts): membership 0-1 in the 82 CNPq areas plus the 9 broad
+areas ("GA:"), by the ramp. The title is scored against it as in the study (explanatory note of 2026-12-15, §5):
+t_ij = mean over the title's counting terms of the mean membership that the term's areas have in mu_j (in [0, 1]); a term
+of two areas splits its point, as in the votes. The cosine between the two ramp profiles is kept as t_cos (robustness only). Absolute t does not enter the model (D2):
 the feature is the symmetric relative version, as in the text CSLS,
   t_rel = 2 t_ij - r_T(i, -j) - r_S(j, -i)      (means of the 3 largest t of the article with its other candidates, and of
                                                  the project with the author's other articles; neither contains the pair)
@@ -45,14 +47,15 @@ def main():
     def profiles(texts, codes):
         chunks = [texts[i:i + a.chunk] for i in range(0, len(texts), a.chunk)]
         ix = {c: k for k, c in enumerate(codes)}
-        M = np.zeros((len(texts), len(codes)), np.float32); r = 0
+        M = np.zeros((len(texts), len(codes)), np.float32); W = np.zeros_like(M); r = 0
         with Pool(a.workers, initializer=areas.init, initargs=(READER,)) as pool:
             for n, res in enumerate(pool.imap(areas.profile, chunks)):
-                for d in res:
+                for w, d in res:
                     for c, v in d.items(): M[r, ix[c]] = v
+                    for c, v in w.items(): W[r, ix[c]] = v
                     r += 1
                 if n % 200 == 0: log(f"  {r}/{len(texts)}")
-        return M
+        return W, M
 
 
     p = pd.read_pickle(f"{D}/pairs_pu_{AM}.pkl")[["aid", "pid", "lattes", "declared"]].sort_values(["lattes", "aid", "pid"]).reset_index(drop=True)
@@ -70,22 +73,25 @@ def main():
     if os.path.exists(cache):
         z = np.load(cache, allow_pickle=True)
         assert (z["aid"] == arts.aid.values).all() and (z["pid"] == projs.pid.values).all(), "cache misaligned: delete it"
-        MA, MP = z["A"], z["P"]; log("profiles read from the cache")
+        WA, MA, MP = z["WA"], z["A"], z["P"]; log("profiles read from the cache")
     else:
-        MA = profiles([(t,) for t in arts.title], codes); log("article profiles done")
-        MP = profiles(list(zip(projs.name, projs.description)), codes); log("project profiles done")
-        np.savez(cache, A=MA, P=MP, aid=arts.aid.values, pid=projs.pid.values, codes=np.array(codes))
-    na, np_ = np.linalg.norm(MA, axis=1), np.linalg.norm(MP, axis=1)
-    A = MA / np.where(na > 0, na, 1)[:, None]; P = MP / np.where(np_ > 0, np_, 1)[:, None]
+        WA, MA = profiles([(t,) for t in arts.title], codes); log("article profiles done")
+        _, MP = profiles(list(zip(projs.name, projs.description)), codes); log("project profiles done")
+        np.savez(cache, WA=WA, A=MA, P=MP, aid=arts.aid.values, pid=projs.pid.values, codes=np.array(codes))
+    na, np_ = WA.sum(1), MP.sum(1)    # article: some counting term; project: some area
+    # t = fit of the title to the project profile (the study's measure, explanatory note §5): w_i . mu_j, in [0, 1]
+    A, P = WA, MP
 
     ai = pd.Series(np.arange(len(arts)), index=arts.aid)[p.aid].values
     pj = pd.Series(np.arange(len(projs)), index=projs.pid)[p.pid].values
     p["t"] = pair_cos(A, P, ai, pj)
+    nA, nP = np.linalg.norm(MA, axis=1), np.linalg.norm(MP, axis=1)   # robustness: cosine of the two ramp profiles
+    p["t_cos"] = pair_cos(MA / np.where(nA > 0, nA, 1)[:, None], MP / np.where(nP > 0, nP, 1)[:, None], ai, pj)
     rT, _, rS = csls_neighbourhoods(p, A, P, arts, projs, ai, pj, col="t")
     p["art_missing"] = (na[ai] == 0).astype(np.int8); p["proj_missing"] = (np_[pj] == 0).astype(np.int8)
     p["t_missing"] = (p.art_missing | p.proj_missing).astype(np.int8)
     p["t_rel"] = np.where(p.t_missing == 1, 0.0, 2 * p.t - rT - rS).astype(np.float32)
-    p[["aid", "pid", "t", "t_rel", "t_missing", "art_missing", "proj_missing"]].to_pickle(f"{D}/feat_area_pu_{AM}.pkl")
+    p[["aid", "pid", "t", "t_cos", "t_rel", "t_missing", "art_missing", "proj_missing"]].to_pickle(f"{D}/feat_area_pu_{AM}.pkl")
     log(f"saved {D}/feat_area_pu_{AM}.pkl")
 
     # ---------------- ceiling ----------------

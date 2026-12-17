@@ -3,22 +3,35 @@ Kept in a module of their own so that multiprocessing (fork, forkserver or spawn
 import sys
 
 _L = None
+_chave = None
 
 
 def init(reader_dir):
-    global _L
+    global _L, _chave
     sys.path.insert(0, reader_dir)
-    from dicionario_cnpq import Leitor
-    _L = Leitor()
+    from dicionario_cnpq import Leitor, chave
+    _L = Leitor(); _chave = chave
 
 
 def profile(texts):
-    """list of tuples of texts -> list of dict area code -> membership (0-1; empty when no term counts).
+    """list of tuples of texts -> list of (w, mu), dicts area code -> value.
+    mu: membership of the ramp (the reader's profile; empty when no term counts).
+    w: term weights for the study's title-vs-profile fit: each counting term (once per singular key, as in the reader)
+       spreads 1/|areas| over its areas, and w is divided by the number of terms, so that  fit(title, profile) = w . mu
+       = mean over the title's terms of the mean membership of the term's areas in the profile (explanatory note, §5).
     Each text is read on its own (an expression never spans two texts); the terms of all texts enter one profile."""
     out = []
     for tt in texts:
         ach = []
         for x in tt:
             if x: ach += _L.achar(x)
-        out.append(_L.perfil_dos_termos(ach)[0])
+        mu = _L.perfil_dos_termos(ach)[0]
+        its = _L._its(ach); w = {}; seen = set()
+        for perfil, cs in its.items():
+            k = _chave(perfil)
+            if k in seen: continue
+            seen.add(k)
+            for c in cs: w[c] = w.get(c, 0.0) + 1 / len(cs)
+        T = len(seen)
+        out.append(({c: v / T for c, v in w.items()} if T else {}, mu))
     return out
