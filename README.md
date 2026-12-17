@@ -10,7 +10,7 @@ estimated out of fold with a split by whole researcher (D4).
 ## Layout
 
 ```
-linkage/        library: configuration, database access, team features, PU model (COP), funding helpers
+linkage/        library: configuration, database access, team features, PU model (COP), funding helpers, project-side units (entity)
 pipeline/       main pipeline, in order (p00 → p11)
 robustness/     robustness analyses and comparisons (independent of each other, after the pipeline)
 sql/            extraction queries on the raw database
@@ -132,7 +132,8 @@ In the $\pi$ columns, `raw` is the uncalibrated version and `cal` the one recali
 | `fund1_extract`, `fund2_openalex`, `fund3_measure` | FAPESP funding evidence: coverage, ceiling and gain |
 | `known_positives` | unified known positives (siblings + FAPESP) to calibrate the propensity and validate $\pi$ |
 | `article_has_project` | article-level model ("does it have any project?") |
-| `ranking_stability` | stability of the thesis's project ranking under the uncertainty of the link; `--projects FILE.csv` uses the mapping of the final deduplication |
+| `ranking_stability` | stability of the thesis's project ranking under the uncertainty of the link; `--projects cluster` ranks the deduplicated projects (D5) with articles deduplicated across CVs |
+| `project_view` | project-side view (given a deduplicated project, rank its candidate articles): recall@k, precision@k, AP per project on the declared, Sucupira hp and Sucupira links; calibration of $\sum_i \pi_{ij}$ per copy; expected links per project; `--ablation`: article-side ($r_T$, `log_ncand`) vs project-side normalization |
 
 The text scripts use their own sample, selected by declaration (`--sample N`, files `..._s<N>`), which is not the PU sample.
 For `text_model` and `run_e5.sh`, run `python pipeline/p04_teams.py pairs_emb_s2000` first (teams of that sample).
@@ -185,7 +186,9 @@ With the pilot data (`SAMPLE=2000`):
   frozen MiniLM as the main result on the full database.
 - Default $\pi$ column in `p11`, `fund3`, `known_positives`, `article_has_project` and `ranking_stability`:
   `pi_k0.8_cal` (as in the pilot). With `k_cr` available, the protocol's alternative is `pi_kcr_cal`.
-- `ranking_stability --projects` expects the copy → project mapping of the final deduplication (D5), still pending.
+- `ranking_stability --projects cluster` and `project_view` take the deduplicated project from the clusters of p02 (clusters with up to 20
+  development researchers; larger ones stay split by copy, as in p07). Members who did not register the project contribute no candidate article.
+- Project-side run on the whole development set: `sh scripts/run_project_view.sh rerun` (main pipeline from p06 or from where it is needed, then the evaluation).
 
 ## License
 

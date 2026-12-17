@@ -13,9 +13,11 @@ Credit: an article linked to n projects in a draw gives score/n to each. Mean of
 (a project with fewer than 3 articles is padded with zero).
 
 Unit: the project record in each member's CV (pid), since the sample does not have the final deduplication (D5).
-Version on the deduplicated project (--projects FILE.csv, columns pid,project): the copies of the same project become one unit;
+Version on the deduplicated project (--projects cluster, D5: clusters of the deduplicated projects with up to --cap researchers,
+linkage/entity.py; or --projects FILE.csv, columns pid,project): the copies of the same project become one unit;
 an article linked to several copies of the same project counts once, with weight 1 - prod(1 - w) (in a draw, the maximum).
-A copy without a row in the file stays as its own project. The mapping comes from the final deduplication (pending; run on the server).
+With 'cluster' the articles are also deduplicated across CVs (normalized title and year; generic titles are not merged).
+A copy without a cluster (or without a row in the file) stays as its own project.
 Only projects with some candidate enter (those without candidates are tied at zero in every scenario).
 
 Scenarios:
@@ -47,7 +49,8 @@ ap.add_argument("--pi", default="k0.8_cal", help="suffix: uses post_<pi> (poster
 ap.add_argument("--B", type=int, default=500); ap.add_argument("--kendall_pairs", type=int, default=200)
 ap.add_argument("--score", default="lognormal", choices=["lognormal", "unit"])
 ap.add_argument("--seeds", type=int, default=3)
-ap.add_argument("--projects", default="", help="CSV pid,project for the ranking on the deduplicated project")
+ap.add_argument("--projects", default="", help="'cluster' (deduplicated projects of p02, D5) or a CSV pid,project: ranking on the deduplicated project")
+ap.add_argument("--cap", type=int, default=20, help="with --projects cluster: largest cluster (development researchers) that becomes one project")
 a = ap.parse_args()
 D = cfg.D; N = cfg.SAMPLE; AM = cfg.label(N)
 R = f"{cfg.RES}/ranking/{a.pi}_{a.score}" + ("_dedup" if a.projects else ""); os.makedirs(R, exist_ok=True)
@@ -76,7 +79,14 @@ period[np.isnan(start)] = "no date"
 h_proj = pd.Series(o.h.values).groupby(g).max().reindex(range(NP)).values
 aggregate = lambda w: w
 if a.projects:   # ranking on the deduplicated project
-    mp = pd.read_csv(a.projects, dtype=str).drop_duplicates("pid").set_index("pid").project
+    if a.projects == "cluster":
+        from linkage.entity import project_map, article_key
+        mp = project_map(o.pid, D, a.cap)
+        # the same article in two members' CVs is one article (its credit is split once among its projects)
+        ai, aids = pd.factorize(article_key(o.aid)); NA = len(aids)
+        print(f"articles across CVs: {NA}")
+    else:
+        mp = pd.read_csv(a.projects, dtype=str).drop_duplicates("pid").set_index("pid").project
     proj_pair = o.pid.map(mp)
     print(f"copies with a deduplicated project in the file: {o.pid.drop_duplicates().isin(mp.index).mean():.3f}")
     gp, projs = pd.factorize(proj_pair.fillna(o.pid)); NPJ = len(projs)
