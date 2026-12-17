@@ -24,10 +24,14 @@ step() { name=$1; shift
   echo "== $name $(date '+%H:%M')"
   { "$P" -u "$@" 2>&1 && echo 0 > logs_all/.rc || echo $? > logs_all/.rc; } | tee "logs_all/$name.log"
   [ "$(cat logs_all/.rc)" = 0 ] || { echo "== FAILED at $name"; exit 1; }; }
+# area feature (vocabulary-1.0 reader, folder ./area_reader or AREA_READER_DIR): optional, skipped when the reader is absent
+if [ -f "${AREA_READER_DIR:-area_reader}/dicionario_cnpq.py" ]; then
+  step areas robustness/area_features.py --workers "${AREA_WORKERS:-4}"
+else echo "== skip areas (no reader in ${AREA_READER_DIR:-area_reader})"; fi
 step project_view robustness/project_view.py --pi ksucX_raw --ablation
 step rank_dedup   robustness/ranking_stability.py --pi ksucX_raw --projects cluster --B 200 --seeds 2
 step rank_copy    robustness/ranking_stability.py --pi ksucX_raw --B 200 --seeds 2
 echo "== done $(date '+%H:%M')"
-tar czf results_project_view.tgz -C "$("$P" -c "from linkage import config as c; print(c.RES)")" project_view ranking \
+tar czf results_project_view.tgz -C "$("$P" -c "from linkage import config as c; print(c.RES)")" project_view ranking areas \
   distribution_pu_all.csv k_capture_pu_all.csv siblings_summary_pu_all.csv 2>/dev/null || true
 echo "== results packed in results_project_view.tgz (tables only, no Lattes IDs)"

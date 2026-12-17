@@ -133,6 +133,7 @@ In the $\pi$ columns, `raw` is the uncalibrated version and `cal` the one recali
 | `known_positives` | unified known positives (siblings + FAPESP) to calibrate the propensity and validate $\pi$ |
 | `article_has_project` | article-level model ("does it have any project?") |
 | `ranking_stability` | stability of the thesis's project ranking under the uncertainty of the link; `--projects cluster` ranks the deduplicated projects (D5) with articles deduplicated across CVs |
+| `area_features` | CNPq area profile (vocabulary-1.0 reader, folder `./area_reader`, not versioned) of the title and of the project; feature $t_{rel}$ (symmetric relative version, D2) and $t_{missing}$; coverage and ceiling |
 | `project_view` | project-side view (given a deduplicated project, rank its candidate articles): recall@k, precision@k, AP per project on the declared, Sucupira hp and Sucupira links; calibration of $\sum_i \pi_{ij}$ per copy; expected links per project; `--ablation`: article-side ($r_T$, `log_ncand`) vs project-side normalization |
 
 The text scripts use their own sample, selected by declaration (`--sample N`, files `..._s<N>`), which is not the PU sample.

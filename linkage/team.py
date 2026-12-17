@@ -62,3 +62,33 @@ def pair_cos(A, P, ia, ip, block=1_000_000):
     for i in range(0, len(ia), block):
         out[i:i + block] = np.einsum("ij,ij->i", A[ia[i:i + block]], P[ip[i:i + block]])
     return out
+
+
+def csls_neighbourhoods(p, A, P, arts, projs, ai, pj, col="cos"):
+    """r_T^3(i, -j), r_T^3(i) over all candidates, r_S^3(j, -i) for every pair of p (sorted by lattes, aid, pid as in p06).
+    p[col]: similarity of the pair; A, P: normalized vectors of arts / projs (rows aligned to ai, pj).
+    r_T: mean of the article's 3 largest similarities with its OTHER candidates (j excluded; 0 with a single candidate);
+    r_S: mean of the project's 3 largest similarities with the author's OTHER articles (i excluded; 0 with a single article).
+    Neither neighbourhood contains the pair being scored."""
+    c = p[col]
+    rk = c.groupby(p.aid).rank(method="first", ascending=False)
+    rT_all = c.where(rk <= 3).groupby(p.aid).transform("mean")
+    s4 = c.where(rk <= 4).groupby(p.aid).transform("sum")
+    c4 = p.groupby("aid")[col].transform("size").clip(upper=4)
+    others_top = np.where(c4 > 1, (s4 - c) / (c4 - 1).clip(lower=1), 0.0)
+    rT = np.where(rk <= 3, others_top, rT_all)
+    rS = np.zeros(len(p), np.float32)
+    a_rng = arts.groupby("lattes").indices; p_rng = projs.groupby("lattes").indices
+    for own_, idx in p.groupby("lattes").indices.items():
+        ia, ip = a_rng[own_], p_rng[own_]
+        Mx = P[ip] @ A[ia].T
+        n = Mx.shape[1]
+        if n == 1: rS[idx] = 0.0; continue
+        k = min(4, n)
+        arg = np.argsort(-Mx, axis=1)[:, :k]; top = np.take_along_axis(Mx, arg, 1)
+        lp = pd.Series(np.arange(len(ip)), index=ip)[pj[idx]].values
+        la = pd.Series(np.arange(len(ia)), index=ia)[ai[idx]].values
+        self_ = Mx[lp, la]
+        in_top = (arg[lp, :min(3, n)] == la[:, None]).any(1)
+        rS[idx] = np.where(in_top, (top[lp].sum(1) - self_) / (k - 1), top[lp, :3].mean(1))
+    return rT, rT_all.values, rS

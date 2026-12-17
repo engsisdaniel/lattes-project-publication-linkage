@@ -26,6 +26,8 @@ D. Expected links per deduplicated project: sum of pi over its articles, gross a
 E. (--ablation) Normalization on the article side vs the project side: refits the COP (same k, same Sucupira training as
    the main setup) with  main | +proj (log of the copy's candidates, log rank of the article within the copy) |
    projnorm (cos - r_S, without r_T and log_ncand) | cos_only; compares B, C and the article-side MRR.
+   With the area feature (robustness/area_features.py): +t (t_rel, t_missing) | no_text (without cos, CSLS, desc_empty) |
+   no_text+t, i.e. the gain of the text family and the sub-ablation with/without t, in both views.
 
 Outputs: results/project_view/<pi>/*.csv  (project-level table in $DATA_DIR/project_view_<pi>_<A>.pkl)
 Usage: python robustness/project_view.py [--pi ksucX_raw] [--cap 20] [--B 200] [--ablation] [--ablation-frac 1.0]
@@ -57,6 +59,10 @@ o = o[["aid", "pid", "lattes", "declared", "h", "fold", PI]].rename(columns={PI:
 assert not (set(o.lattes) & cfg.test_ids()), "sample contains a test CV"
 f = pd.read_pickle(f"{D}/feat_pu_{AM}.pkl")[["aid", "pid", "cos", "csls3", "rS3", "log_ncand", "t_start"]]
 o = o.merge(f, on=["aid", "pid"], how="left"); del f
+AREA = f"{D}/feat_area_pu_{AM}.pkl"   # robustness/area_features.py (CNPq area profile, vocabulary 1.0)
+HAS_T = os.path.exists(AREA)
+if HAS_T: o = o.merge(pd.read_pickle(AREA)[["aid", "pid", "t_rel", "t_missing"]], on=["aid", "pid"], how="left")
+else: log(f"{AREA} not found: no area feature (run robustness/area_features.py)")
 log(f"pairs {len(o)} | copies {o.pid.nunique()} | articles (in CV) {o.aid.nunique()} | researchers {o.lattes.nunique()}")
 
 # ---------------- positives ----------------
@@ -80,6 +86,7 @@ o["akey"] = article_key(o.aid).values
 o["l1p"] = np.log1p(-o.pi.clip(upper=1 - 1e-12))
 pp = (o.groupby(["project", "akey"], sort=False)
        .agg(pi=("pi", "max"), l1p=("l1p", "sum"), cos=("cos", "max"), csls3=("csls3", "max"),
+            **({"t_rel": ("t_rel", "max")} if HAS_T else {}),
             decl=("decl", "max"), suc_hp=("suc_hp", "max"), suc_all=("suc_all", "max"), n_pairs=("pid", "size"))
        .reset_index())
 pp["pi_nor"] = 1 - np.exp(pp.pop("l1p")); o = o.drop(columns="l1p")
@@ -163,7 +170,7 @@ def boot_ci(m, cols, B):
 
 
 MET = ["AP", "RR", "Rprec"] + [f"{x}@{k}" for k in a.ks for x in ("R", "P")]
-SCORES = ["pi", "pi_nor", "cos", "csls3"]
+SCORES = ["pi", "pi_nor", "cos", "csls3"] + (["t_rel"] if HAS_T else [])
 rows, strat, store = [], [], {}
 for lab in LABELS:
     if not pp[lab].any(): continue
@@ -247,9 +254,15 @@ if a.ablation:
     p["log_nart"] = np.log(p.groupby("pid").pid.transform("size"))
     p["log_rank_proj"] = np.log(p.groupby("pid").cos.rank(ascending=False, method="average"))
     p["cos_minus_rS"] = p.cos - p.rS3
+    TEXT = ["cos", "csls3", "desc_empty"]
     VAR = {"main": NUM, "+proj": NUM + ["log_nart", "log_rank_proj"],
            "projnorm": [x for x in NUM if x not in ("csls3", "log_ncand")] + ["cos_minus_rS"],
            "cos_only": [x for x in NUM if x not in ("csls3", "log_ncand")]}
+    if HAS_T:   # gain of the area feature: text family with and without t (absolute t never enters, D2)
+        p = p.merge(pd.read_pickle(AREA)[["aid", "pid", "t_rel", "t_missing"]], on=["aid", "pid"], how="left")
+        p[["t_rel", "t_missing"]] = p[["t_rel", "t_missing"]].fillna(0)
+        VAR.update({"+t": NUM + ["t_rel", "t_missing"], "no_text": [x for x in NUM if x not in TEXT],
+                    "no_text+t": [x for x in NUM if x not in TEXT] + ["t_rel", "t_missing"]})
     def design(cols):
         Xn = p[cols].astype(float).values; Xn = (Xn - Xn.mean(0)) / np.where(Xn.std(0) > 0, Xn.std(0), 1)
         out = [np.ones((len(p), 1)), Xn]
@@ -267,7 +280,7 @@ if a.ablation:
         rpos = min(float(pd.read_csv(f"{cfg.results('sucupira')}/prec_sibling.csv").set_index("subset").loc["band 1-5", "precision lower bound"]), 1.0)
     base = dict(Z=Z, jc=jc, nC=nC, s_obs=s_obs, h_obs=h_obs)
     key = p[["aid", "pid"]].merge(o[["aid", "pid", "project", "akey", "decl", "suc_hp"]], on=["aid", "pid"], how="left")
-    resE = []
+    resE, perE = [], {}
     for name, cols in VAR.items():
         X = design(cols); eta = np.zeros(len(p)); x0 = None
         for fo in range(5):
@@ -281,13 +294,14 @@ if a.ablation:
         dfa = pd.DataFrame({"aid": p.aid.values, "e": eta, "s": s_obs})
         dfa = dfa[dfa.aid.isin(set(dfa.aid[dfa.s == 1]))]
         dfa["pos"] = dfa.groupby("aid").e.rank(ascending=False, method="average")
-        mrr_art = (1 / dfa[dfa.s == 1].groupby("aid").pos.min()).mean()
+        rr_art = 1 / dfa[dfa.s == 1].groupby("aid").pos.min(); mrr_art = rr_art.mean()
+        perE[(name, "article")] = rr_art
         # project side
         kp = key.assign(pi=pi_v).groupby(["project", "akey"]).agg(pi=("pi", "max"), decl=("decl", "max"), suc_hp=("suc_hp", "max")).reset_index()
         r = dict(variant=name, features=len(cols), mrr_article=mrr_art)
         for lab in ("decl", "suc_hp"):
             if kp[lab].any():
-                m = per_project(kp, "pi", lab, [1, 5, 10]); m2 = m[m.n >= 2]
+                m = per_project(kp, "pi", lab, [1, 5, 10]); m2 = m[m.n >= 2]; perE[(name, lab)] = m2
                 r.update({f"{lab}_AP": m2.AP.mean(), f"{lab}_R@5": m2["R@5"].mean(), f"{lab}_P@5": m2["P@5"].mean(), f"{lab}_projects": len(m2)})
         # calibration of sum pi per copy (truncated), overall and by candidate band
         qv = np.clip(k_ab * pi_v, 0, 1 - 1e-12)
@@ -300,4 +314,24 @@ if a.ablation:
             r["corr_with_p08"] = np.corrcoef(pi_v, p[["aid", "pid"]].merge(o[["aid", "pid", "pi"]], on=["aid", "pid"]).pi.values)[0, 1]
         resE.append(r); log(f"ablation {name}: {r}")
     show("E_ablation_normalization", pd.DataFrame(resE).set_index("variant").T)
+    # paired differences against main, CI by bootstrap over coauthorship components (projects) / researchers (articles)
+    art_blk = pd.Series(pd.factorize(pd.Series(perE[("main", "article")].index).str.split("|").str[0])[0],
+                        index=perE[("main", "article")].index)
+    rowsF = []
+    for name in VAR:
+        if name == "main": continue
+        for unit, cols in (("article", ["RR"]), ("decl", ["AP", "R@5"]), ("suc_hp", ["AP", "R@5"])):
+            if (name, unit) not in perE: continue
+            if unit == "article":
+                dlt = (perE[(name, unit)] - perE[("main", unit)]).dropna().to_frame("RR"); blk_ = art_blk.reindex(dlt.index).values
+            else:
+                dlt = (perE[(name, unit)][cols] - perE[("main", unit)][cols]).dropna(); blk_ = proj.block.reindex(dlt.index).values
+            ub, inv = np.unique(blk_, return_inverse=True); C = np.bincount(inv, minlength=len(ub))
+            for col in cols:
+                S_ = np.bincount(inv, dlt[col].values, len(ub)); bs = []
+                for _ in range(a.B):
+                    w = np.bincount(rng.integers(0, len(ub), len(ub)), minlength=len(ub)); bs.append((w @ S_) / (w @ C))
+                lo, hi = np.quantile(bs, [.025, .975]) if bs else (np.nan, np.nan)
+                rowsF.append(dict(variant=name, view=unit, metric=col, diff_vs_main=dlt[col].mean(), lo=lo, hi=hi, n=len(dlt)))
+    show("E_ablation_diff_vs_main", pd.DataFrame(rowsF).set_index(["variant", "view", "metric"]))
 log("done")
