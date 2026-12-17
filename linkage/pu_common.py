@@ -78,7 +78,7 @@ def placebos(ctx, N, D, SEED, tag=""):
     proj = p.groupby("pid").agg(lattes=("lattes", "first"), t_start=("t_start", "first"), t_end_imp=("t_end_imp", "first"),
                                 end_imputed=("end_imputed", "first"), dur=("dur", "first"), desc_empty=("desc_empty", "first"),
                                 rS3_proj=("rS3", "mean")).reset_index()
-    art = p.groupby("aid").agg(lattes=("lattes", "first"), pub_year=("pub_year", "first"), rT3=("rT3", "first"), log_ncand=("log_ncand", "first")).reset_index()
+    art = p.groupby("aid").agg(lattes=("lattes", "first"), pub_year=("pub_year", "first"), rT3=("rT3_all", "first"), log_ncand=("log_ncand", "first")).reset_index()
     z = np.load(f"{D}/vectors_pu_{tag}{label(N)}.npz", allow_pickle=True)
     A, P = z["A"], z["P"]; a_ix = pd.Series(np.arange(len(z["aid"])), index=z["aid"]); p_ix = pd.Series(np.arange(len(z["pid"])), index=z["pid"])
 

@@ -52,9 +52,16 @@ else:
 ai = pd.Series(np.arange(len(arts)), index=arts.aid)[p.aid].values
 pj = pd.Series(np.arange(len(projs)), index=projs.pid)[p.pid].values
 p["cos"] = pair_cos(A, P, ai, pj)
-# r_T^3(i): mean of the article's 3 largest cosines with its candidates
-top3 = p.groupby("aid").cos.rank(method="first", ascending=False) <= 3
-p["rT3"] = p.cos.where(top3).groupby(p.aid).transform("mean")
+# r_T^3(i, -j): mean of the article's 3 largest cosines with its OTHER candidates (j excluded), symmetric with r_S^3(j, -i):
+# neither neighbourhood contains the pair being scored. With a single candidate the neighbourhood is empty: r_T = 0
+# (the case is identified by log_ncand = 0). rT3_all (all candidates) is kept for the placebos, whose project is never a
+# candidate of the article, so excluding it changes nothing.
+rk = p.groupby("aid").cos.rank(method="first", ascending=False)
+p["rT3_all"] = p.cos.where(rk <= 3).groupby(p.aid).transform("mean")
+s4 = p.cos.where(rk <= 4).groupby(p.aid).transform("sum")
+c4 = p.groupby("aid").cos.transform("size").clip(upper=4)
+others_top = np.where(c4 > 1, (s4 - p.cos) / (c4 - 1).clip(lower=1), 0.0)   # j among the 3 largest: top-4 without j
+p["rT3"] = np.where(rk <= 3, others_top, p.rT3_all)
 # r_S^3(j): mean of the project's 3 largest cosines with the author's other articles (i excluded)
 rS = np.zeros(len(p), np.float32)
 a_rng = arts.groupby("lattes").indices; p_rng = projs.groupby("lattes").indices

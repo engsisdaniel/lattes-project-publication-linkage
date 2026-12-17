@@ -107,7 +107,7 @@ The locked test set (20% of the CVs, by hash with a fixed seed) is the same in b
 | `p03_sample` | sample **not** selected by declaration, with researcher strata (SI-1) | `pairs_pu_<A>.pkl`, `strata_pu_<A>.pkl` |
 | `p04_teams` | project teams and article authors, with names (D5) | `members_pu_<A>.csv.gz`, `authors_pu_<A>.csv.gz` |
 | `p05_train_text` | optional: fine-tunes MiniLM on the declared pairs (GPU recommended) | `$DATA_DIR/minilm_sup/` |
-| `p06_features` | features $x_{ij}$: team, window, text (cos and CSLS restricted to the author, K=3) | `feat_pu_<tag><A>.pkl`, `vectors_pu_<tag><A>.npz` |
+| `p06_features` | features $x_{ij}$: team, window, text (cos and CSLS restricted to the author, K=3; neither neighbourhood contains the scored pair: $r_T(i)$ excludes $j$, $r_S(j)$ excludes $i$) | `feat_pu_<tag><A>.pkl`, `vectors_pu_<tag><A>.npz` |
 | `p07_siblings` | sibling copies of the same project, known positives, completeness $k$ by capture-recapture | `decl_siblings_pu_<A>.pkl`, `k_cr_pu_<A>.pkl`, `k_capture_pu_<A>.csv` |
 | `p08_distribution` | per-copy model (COP), full out-of-fold $\pi_{ij}$, recalibration by the placebos | `pi_pu_<tag><A>.pkl`, `distribution_pu_<tag><A>.csv` |
 | `p09_gamma_bounds` | $\Gamma$ bounds (partial identification) around the COP | `gamma_bounds_pu_<tag><A>.csv` |
