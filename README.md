@@ -134,6 +134,7 @@ In the $\pi$ columns, `raw` is the uncalibrated version and `cal` the one recali
 | `article_has_project` | article-level model ("does it have any project?") |
 | `ranking_stability` | stability of the thesis's project ranking under the uncertainty of the link; `--projects cluster` ranks the deduplicated projects (D5) with articles deduplicated across CVs |
 | `area_features` | CNPq area profile (vocabulary-1.0 reader, folder `./area_reader`, not versioned) of the title and of the project; fit of the title to the project profile as in the study (note §5), feature $t_{rel}$ (symmetric relative version, D2) and $t_{missing}$; coverage and ceiling |
+| `premise_check` | premise test, before any model, of two features that do not read the declaration: novelty brought by the project (terms that debut in the owner's production near the project start) and the project as a set of articles (similarity to the other pi-weighted articles of the deduplicated project); AUC on the hard positives (the text put another project first) |
 | `project_view` | project-side view (given a deduplicated project, rank its candidate articles): recall@k, precision@k, AP per project on the declared, Sucupira hp and Sucupira links; calibration of $\sum_i \pi_{ij}$ per copy; expected links per project; `--ablation`: article-side ($r_T$, `log_ncand`) vs project-side normalization |
 
 The text scripts use their own sample, selected by declaration (`--sample N`, files `..._s<N>`), which is not the PU sample.

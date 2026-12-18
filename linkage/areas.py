@@ -35,3 +35,28 @@ def profile(texts):
         T = len(seen)
         out.append(({c: v / T for c, v in w.items()} if T else {}, mu))
     return out
+
+
+_TERMS = None
+
+
+def init_terms(reader_dir):
+    """As init, plus the set of vocabulary expressions (termos_casador: every expression the reader searches, with or
+    without an area, context ones included), so that places and institutions are left out."""
+    global _TERMS
+    init(reader_dir)
+    import os
+    with open(os.path.join(reader_dir, "dados", "termos_casador.csv"), encoding="utf-8") as f:
+        next(f); _TERMS = {line.split(";")[0] for line in f}
+
+
+def terms(texts):
+    """list of texts -> list of lists of vocabulary expressions found (longest match; places and institutions dropped;
+    each expression once per text, singular and plural kept apart as written)."""
+    out = []
+    for x in texts:
+        seen, lst = set(), []
+        for t in (_L.achar(x) if x else []):
+            if t in _TERMS and t not in seen: seen.add(t); lst.append(t)
+        out.append(lst)
+    return out
