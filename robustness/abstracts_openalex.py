@@ -9,7 +9,7 @@ without a key the budget is US$ 0.10/day per IP, with a free key US$ 1/day):
      precision = accepted DOI equal to the true one; coverage = accepted fraction.
 Resumable: each step writes JSONL in $DATA_DIR/openalex_<sample>/ and skips what was already done.
 
-Usage: python robustness/abstracts_openalex.py pairs_emb_s2000 [--calibration 500] [--doi-only]
+Usage: python robustness/abstracts_openalex.py pairs_emb_s2000 [--calibration 500] [--doi-only] [--aids]
 Optional variables: OPENALEX_API_KEY (the user's own free key), CROSSREF_MAILTO (e-mail for Crossref's polite pool).
 """
 from linkage import config as cfg
@@ -19,6 +19,7 @@ import duckdb, pandas as pd
 
 ap = argparse.ArgumentParser()
 ap.add_argument("pairs"); ap.add_argument("--calibration", type=int, default=500); ap.add_argument("--doi-only", action="store_true")
+ap.add_argument("--aids", action="store_true", help="only the articles in the pairs file's aid column (e.g. pairs_lexabs)")
 ap.add_argument("--limit", type=int, default=0, help="testing only: uses the first N articles")
 args = ap.parse_args()
 D = cfg.D
@@ -68,7 +69,8 @@ def done(fname, key):
 
 
 # ---------------- sample articles ----------------
-ids = sorted(pd.read_pickle(f"{D}/{args.pairs}.pkl").lattes.unique())
+_pairs = pd.read_pickle(f"{D}/{args.pairs}.pkl")
+ids = sorted(_pairs.lattes.unique())
 test = cfg.test_ids()
 assert not (set(ids) & test), "sample contains a test CV"
 art_file = f"{OUT}/articles.csv"
@@ -83,6 +85,8 @@ if not os.path.exists(art_file):
     a.to_csv(art_file, index=False)
 a = pd.read_csv(art_file, dtype=str).fillna("")
 a["doi"] = a.doi.map(ndoi)
+if args.aids:
+    a = a[a.aid.isin(set(_pairs.aid))].reset_index(drop=True)
 if args.limit:
     a = a.sample(args.limit, random_state=1); OUT = OUT + "_test"; os.makedirs(OUT, exist_ok=True); suf = suf + "_test"
 print("articles", len(a), "with a DOI", (a.doi != "").sum(), flush=True)
