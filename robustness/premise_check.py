@@ -143,8 +143,11 @@ def main():
     # the owner signs every article of the own CV: the most frequent name key of the CV is the owner's
     owner_k = aut.groupby("lattes").k.agg(lambda s: s.mode().iat[0] if s.notna().any() else None)
     aut = aut[(aut.author_lattes != aut.lattes) & (aut.k != aut.lattes.map(owner_k))]
-    aut["key"] = np.where(aut.author_lattes.notna(), "id:" + aut.author_lattes.astype(str), "k:" + aut.k.astype(str))
-    aut = aut[aut.key != "k:None"].drop_duplicates(["aid", "key"])
+    # author without a Lattes ID and without a usable name key is dropped (with pandas' string dtype a missing value
+    # survives astype(str) and the concatenation as NA, which factorize codes as -1)
+    aut = aut[aut.author_lattes.notna() | aut.k.notna()]
+    aut["key"] = [f"id:{l}" if isinstance(l, str) and l else f"k:{k}" for l, k in zip(aut.author_lattes, aut.k)]
+    aut = aut[~aut.key.isin(["k:None", "k:nan", "k:<NA>"])].drop_duplicates(["aid", "key"])
     kc, kk = pd.factorize(aut.key)
     Cm = sp.csr_matrix((np.ones(len(aut)), (trow[aut.aid].values, kc)), shape=(len(akeys), len(kk)))
     Cm = sp.diags(1 / np.sqrt(np.maximum(np.asarray(Cm.sum(1)).ravel(), 1))) @ Cm
