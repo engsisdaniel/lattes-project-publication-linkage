@@ -1,6 +1,7 @@
 # Data and results: they contain Lattes IDs and never go into git
 data/
 results/
+results_server/
 *.nosync
 *.duckdb
 *.duckdb.wal
