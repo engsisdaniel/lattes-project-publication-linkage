@@ -23,7 +23,7 @@ D1, D2 = cfg.D1, cfg.D2
 con = cfg.duckdb_con()
 
 cand = con.execute("select distinct a.lattes from dev_art a semi join dev_proj p on p.lattes = a.lattes").fetchdf().lattes
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 assert not (set(cand) & test), "dev_art contains a test CV"
 h = cand.map(lambda x: int(hashlib.sha256(f"{SEED}:{x}".encode()).hexdigest()[:15], 16))
 order = cand.iloc[np.argsort(h.values)].reset_index(drop=True)

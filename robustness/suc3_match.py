@@ -40,7 +40,7 @@ def log(*x): print(f"[{time.time() - t0:7.1f}s]", *x, flush=True)
 pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_rows", 120)
 def show(name, df, index=False):
     df.to_csv(f"{R}/match_{name}.csv", index=index); print(f"\n=== {name}\n{df.round(4).to_string(index=index)}", flush=True)
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 con = duckdb.connect(); con.execute(f"pragma threads={cfg.THREADS}")
 setup(con, D, S, log)
 

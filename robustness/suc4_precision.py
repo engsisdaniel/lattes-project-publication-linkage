@@ -34,7 +34,7 @@ pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); p
 def show(name, df): df.to_csv(f"{R}/prec_{name}.csv", index=False); print(f"\n=== {name}\n{df.round(4).to_string(index=False)}", flush=True)
 for f in ("universe_ext.pkl", "proj_copy_class.pkl"):
     if not os.path.exists(f"{S}/{f}"): raise SystemExit(f"missing {S}/{f}: run robustness/suc3_match.py")
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 con = duckdb.connect(); con.execute(f"pragma threads={cfg.THREADS}")
 setup(con, D, S, log)
 MAIN = ["p07", "year+-1"]

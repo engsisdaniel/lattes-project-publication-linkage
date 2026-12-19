@@ -48,11 +48,11 @@ con = cfg.duckdb_con()
 con.register("own", pd.DataFrame({"lattes": p.lattes.unique()}))
 cop = con.execute("select lattes, pkey, pid from copies where lattes in (select lattes from own)").fetchdf()
 cop = cop[cop.pid.isin(set(p.pid))]
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 
 # ---------------- members with an ID (the possible siblings) ----------------
 mem = pd.read_csv(f"{D}/members_pu_{AM}.csv.gz", dtype=str).merge(cop, on=["lattes", "pkey"])
-mem = mem[mem.mid.notna() & (mem.mid != mem.lattes) & ~mem.mid.isin(test)].drop_duplicates(["pid", "mid"])
+mem = mem[mem.mid.notna() & (mem.mid != mem.lattes) & ~mem.mid.map(lambda x: x in test).astype(bool)].drop_duplicates(["pid", "mid"])
 ids = sorted(mem.mid.unique())
 log(f"owner copies with an identified member: {mem.pid.nunique()} | members (CVs to extract): {len(ids)}")
 

@@ -7,6 +7,9 @@ Variables (all optional; see config.example.env):
   SAMPLE       number of researchers in the PU sample (default 2000; 0 = all development researchers)
   DEVICE       auto | cpu | cuda | mps (text encoders; auto = cuda when available)
   THREADS      DuckDB threads (default 8)
+  PARTITION    dev (default) | test. With test, the pipeline runs on the locked test CVs only, for the single final
+               evaluation (pipeline/p12_final.py): data in $DATA_DIR/test, results in $RESULTS_DIR/test; the raw p00 CSVs
+               are still read from $DATA_DIR (RAW). excluded_ids() flips: every development CV is excluded.
   Database: see linkage/db.py (LATTES_PSQL_MODE, LATTES_PG_CONTAINER, PGHOST, ...)
   OPENALEX_API_KEY, CROSSREF_MAILTO: only in the robustness steps that query external APIs.
 """
@@ -50,6 +53,12 @@ RANKING_SEED = 20261208               # text-representation steps (pilot of 2026
 D1, D2, MISSING_END = 1, 3, 2026      # temporal blocking [t_start - D1, t_end + D2]; missing end = 2026 (imputed)
 TEXT_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
+PARTITION = _env("PARTITION", "dev")
+if PARTITION not in ("dev", "test"): raise SystemExit(f"PARTITION must be dev or test, not {PARTITION}")
+RAW = str(DATA_DIR)                   # raw p00 extractions (cvs, articles, declarations, projects), shared by both partitions
+DEV_D, DEV_RES = str(DATA_DIR), str(RESULTS_DIR)   # development outputs (the final model is fitted there)
+if PARTITION == "test":
+    DATA_DIR, RESULTS_DIR = DATA_DIR / "test", RESULTS_DIR / "test"
 D = str(DATA_DIR)                     # shortcuts used in the scripts
 RES = str(RESULTS_DIR)
 SPLIT = str(SPLIT_DIR)
@@ -72,6 +81,24 @@ def test_ids():
     if not os.path.exists(a):
         raise SystemExit(f"missing {a}: run  python pipeline/p01_split.py  first")
     return set(pd.read_csv(a, dtype=str).lattes)
+
+
+class _NotIn:
+    """'Every CV outside the set': membership, intersection and difference with ordinary sets, without listing them."""
+    def __init__(self, keep): self.keep = keep
+    def __contains__(self, x): return x not in self.keep
+    def __rand__(self, other): return {x for x in other if x not in self.keep}
+    __and__ = __rand__
+    def __rsub__(self, other): return {x for x in other if x in self.keep}
+    def __len__(self): return 0    # not listed (every CV outside the test set); only printed
+
+
+def excluded_ids():
+    """CVs that must never reach this partition's files: the locked test CVs in development; every CV that is NOT in the
+    locked test set in the test partition. The scripts filter and assert with this object (x in it, set(ids) & it,
+    set(ids) - it), so the same code serves both partitions."""
+    test = test_ids()
+    return test if PARTITION == "dev" else _NotIn(test)
 
 
 def device():

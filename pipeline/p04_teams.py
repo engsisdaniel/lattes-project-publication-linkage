@@ -9,7 +9,7 @@ import pandas as pd
 D = cfg.D
 src = sys.argv[1] if len(sys.argv) > 1 else f"pairs_pu_{cfg.label()}"; suf = src.replace("pairs_", "")
 ids = sorted(pd.read_pickle(f"{D}/{src}.pkl").lattes.unique())
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 assert not (set(ids) & test), "sample contains a test CV"
 arr = db.array_sql(ids)
 SQL = {

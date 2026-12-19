@@ -56,7 +56,7 @@ def show(name, df): df.to_csv(f"{R}/{name}.csv"); print(f"\n=== {name}\n{df.roun
 o = pd.read_pickle(f"{D}/pi_pu_{AM}.pkl")
 if PI not in o: raise SystemExit(f"{PI} not in pi_pu_{AM}.pkl (columns: {[c for c in o.columns if c.startswith('pi_')]})")
 o = o[["aid", "pid", "lattes", "declared", "h", "fold", PI]].rename(columns={PI: "pi"})
-assert not (set(o.lattes) & cfg.test_ids()), "sample contains a test CV"
+assert not (set(o.lattes) & cfg.excluded_ids()), "sample contains a CV of the other partition"
 f = pd.read_pickle(f"{D}/feat_pu_{AM}.pkl")[["aid", "pid", "cos", "csls3", "rS3", "log_ncand", "t_start"]]
 o = o.merge(f, on=["aid", "pid"], how="left"); del f
 AREA = f"{D}/feat_area_pu_{AM}.pkl"   # robustness/area_features.py (CNPq area profile, vocabulary 1.0)

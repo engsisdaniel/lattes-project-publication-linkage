@@ -15,7 +15,7 @@ import pandas as pd
 
 D = cfg.D; OUT = f"{D}/entity"; os.makedirs(OUT, exist_ok=True)
 t0 = time.time()
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 print(f"locked test CVs: {len(test)}", flush=True)
 SQL = """COPY (
   select r.id as cluster, r.title, trim(l) as lattes

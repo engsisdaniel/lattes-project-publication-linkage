@@ -34,7 +34,7 @@ a = ap.parse_args()
 OUT = f"{cfg.D}/sucupira"; os.makedirs(OUT, exist_ok=True)
 DB = db.SUC_DATABASE
 SUBTYPE = "ARTIGO EM PERIÓDICO"
-test = cfg.test_ids()
+test = cfg.excluded_ids()
 print(f"locked test set: {len(test)} CVs (dropped before writing)", flush=True)
 csv.field_size_limit(1 << 30)
 

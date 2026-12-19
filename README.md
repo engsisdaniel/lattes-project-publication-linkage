@@ -113,6 +113,7 @@ The locked test set (20% of the CVs, by hash with a fixed seed) is the same in b
 | `p09_gamma_bounds` | $\Gamma$ bounds (partial identification) around the COP | `gamma_bounds_pu_<tag><A>.csv` |
 | `p10_si1_test` | direct test of SI-1 with the known positives | `si1_test_pu_<tag><A>.csv` |
 | `p11_bands` | assignment in three bands (assign, fractional, out) and its precision | `bands/<tag><pi>/*.csv` |
+| `p12_final` | single final evaluation on the locked test set (protocol §8.8): `fit` on the whole development set, `apply` to the test partition built by `scripts/run_final.sh` (`PARTITION=test`) | `final/`, `test/final/`, `test/project_view/` |
 
 `<A>` is the sample label (`s2000`, `all`); `<tag>` is empty for the frozen MiniLM and `sup` for the fine-tuned one.
 In the $\pi$ columns, `raw` is the uncalibrated version and `cal` the one recalibrated by the placebos (e.g. `pi_k0.8_cal`).

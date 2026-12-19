@@ -25,6 +25,8 @@ D1, D2, MISSING_END = cfg.D1, cfg.D2, cfg.MISSING_END
 con = duckdb.connect(f"{D}/linkage.duckdb")
 con.execute(f"pragma threads={cfg.THREADS}")
 cfg.test_ids()   # fail early if the locked test set does not exist
+PART = "not in" if cfg.PARTITION == "dev" else "in"   # test partition: the locked test CVs only (final evaluation)
+R0 = cfg.RAW                                          # raw p00 CSVs, shared by both partitions
 con.execute(f"create or replace table test as select lattes from read_csv('{cfg.test_file()}', header=true, types={{'lattes':'VARCHAR'}})")
 
 NORM = "trim(regexp_replace(lower(strip_accents({c})), '[^a-z0-9]+', ' ', 'g'))"
@@ -33,9 +35,9 @@ NORM = "trim(regexp_replace(lower(strip_accents({c})), '[^a-z0-9]+', ' ', 'g'))"
 con.execute(f"""
 create or replace table copies_raw as
 select lattes, pkey, start_year, end_year, coalesce(name,'') name, coalesce(description,'') description, owner_is_lead
-from read_csv('{D}/projects.csv.gz', header=true, sample_size=-1,
+from read_csv('{R0}/projects.csv.gz', header=true, sample_size=-1,
      types={{'lattes':'VARCHAR','pkey':'VARCHAR','start_year':'VARCHAR','end_year':'VARCHAR','member_ids':'VARCHAR'}})
-where lattes not in (select lattes from test)
+where lattes {PART} (select lattes from test)
 """)
 # HTML entities (&amp;, &#231;, &atilde; ...) left by the XML export: decode before normalizing
 ent = con.execute("""select lattes, pkey, name, description from copies_raw
@@ -59,9 +61,9 @@ con.execute("drop table copies_raw")
 E = f"{D}/entity"
 if os.path.exists(f"{E}/members.csv.gz"):
     t0 = time.time()
-    test = cfg.test_ids()
+    test = cfg.excluded_ids()
     m = pd.read_csv(f"{E}/members.csv.gz", dtype={"lattes": str, "title": str}, keep_default_na=False)
-    m = m[~m.lattes.isin(test)]
+    m = m[[x not in test for x in m.lattes]]
     m["tn"] = m.title.map(lambda t: norm(html.unescape(t)))
     m = m[m.tn != ""]
     n_res = m.groupby("cluster").lattes.nunique().rename("n_res")
@@ -107,9 +109,9 @@ from copies where t_start between 1950 and 2026 group by pid
 con.execute(f"""
 create or replace table art0 as
 select id, lattes, seq, pub_year, title, coalesce(nullif(title_norm,''), {NORM.format(c='title')}) tnorm, language
-from read_csv('{D}/articles.csv.gz', header=true, sample_size=-1,
+from read_csv('{R0}/articles.csv.gz', header=true, sample_size=-1,
      types={{'lattes':'VARCHAR','coauthor_ids':'VARCHAR','title':'VARCHAR','title_norm':'VARCHAR'}})
-where lattes not in (select lattes from test) and pub_year between 1950 and 2026 and length(title) > 0
+where lattes {PART} (select lattes from test) and pub_year between 1950 and 2026 and length(title) > 0
 """)
 con.execute("""
 create or replace table dev_art as
@@ -123,7 +125,7 @@ con.execute("create or replace table art_seq as select aid, lattes, unnest(seqs)
 con.execute(f"""
 create or replace table decl as
 select distinct c.pid, s.aid
-from read_csv('{D}/declarations.csv.gz', header=true, types={{'lattes':'VARCHAR','pkey':'VARCHAR','prod_seq':'VARCHAR'}}) d
+from read_csv('{R0}/declarations.csv.gz', header=true, types={{'lattes':'VARCHAR','pkey':'VARCHAR','prod_seq':'VARCHAR'}}) d
 join copies c on c.lattes=d.lattes and c.pkey=d.pkey
 join art_seq s on s.lattes=d.lattes and s.seq=try_cast(d.prod_seq as int)
 join dev_proj p on p.pid=c.pid

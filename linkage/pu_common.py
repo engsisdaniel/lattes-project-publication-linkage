@@ -62,7 +62,7 @@ def load(N, D, tag=""):
     Z = np.hstack([np.ones((nC, 1)), pd.get_dummies(copies[GV], drop_first=True).astype(float).values])
     s_obs = p.declared.values.astype(float); h_obs = np.bincount(jc, s_obs, nC).clip(0, 1)
     return SimpleNamespace(**{k: v for k, v in locals().items() if k in
-        ("p", "X", "Z", "jc", "nC", "cop", "copies", "s_obs", "h_obs", "design", "MU", "SD", "CATS")})
+        ("p", "X", "Z", "jc", "nC", "cop", "copies", "s_obs", "h_obs", "design", "MU", "SD", "CATS", "proj_side")})
 
 
 def sample_off_author(art, proj, rng, n_art=75_000, exact_limit=200_000):
