@@ -24,7 +24,7 @@ C. Calibration of sum_i pi_ij per copy (the model's unit): in copies with a decl
    and by the copy's number of candidates (a ratio that drifts with size is what a project-side normalization would fix).
 D. Expected links per deduplicated project: sum of pi over its articles, gross and net of the placebo floor.
 E. (--ablation) Normalization on the article side vs the project side: refits the COP (same k, same Sucupira training as
-   the main setup) with  main | +proj (log of the copy's candidates, log rank of the article within the copy) |
+   the main setup) with  main (with the project-side terms since 2026-12-19) | -proj (without log_nart, log_rank_proj) |
    projnorm (cos - r_S, without r_T and log_ncand) | cos_only; compares B, C and the article-side MRR.
    With the area feature (robustness/area_features.py): +t (t_rel, t_missing) | no_text (without cos, CSLS, desc_empty) |
    no_text+t, i.e. the gain of the text family and the sub-ablation with/without t, in both views.
@@ -255,7 +255,7 @@ if a.ablation:
     p["log_rank_proj"] = np.log(p.groupby("pid").cos.rank(ascending=False, method="average"))
     p["cos_minus_rS"] = p.cos - p.rS3
     TEXT = ["cos", "csls3", "desc_empty"]
-    VAR = {"main": NUM, "+proj": NUM + ["log_nart", "log_rank_proj"],
+    VAR = {"main": NUM, "-proj": [x for x in NUM if x not in ("log_nart", "log_rank_proj")],
            "projnorm": [x for x in NUM if x not in ("csls3", "log_ncand")] + ["cos_minus_rS"],
            "cos_only": [x for x in NUM if x not in ("csls3", "log_ncand")]}
     if HAS_T:   # gain of the area feature: text family with and without t (absolute t never enters, D2)

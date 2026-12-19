@@ -8,7 +8,11 @@ from types import SimpleNamespace
 from linkage.team import team_features
 from linkage.config import label
 
-NUM = ["cos", "csls3", "desc_empty", "inside", "end_imputed", "dur", "team_n", "team_fmem", "team_faut", "team_single", "coord_author", "log_ncand"]
+NUM = ["cos", "csls3", "desc_empty", "inside", "end_imputed", "dur", "team_n", "team_fmem", "team_faut", "team_single", "coord_author", "log_ncand",
+       "log_nart", "log_rank_proj"]
+# log_nart, log_rank_proj: project-side normalization (Daniel, 2026-12-19; relatorio-visao-projeto §4): ln of the number of
+# candidates of the copy and ln of the article's rank by cos within the copy. For a pair outside the copy's candidates
+# (placebos) the rank is where its cos would fall among them: 1 + number of candidates with a higher cos.
 GV = ["g_coord", "g_pq", "g_sen", "g_cohort"]
 # Stratum labels keep the alphabetical order of the pilot's labels, so that get_dummies(drop_first=True) drops the same level.
 
@@ -22,6 +26,20 @@ def load(N, D, tag=""):
     p["g_cohort"] = pd.cut(p.t_start, [0, 1999, 2009, 2019, 3000], labels=["up to 1999", "2000-09", "2010-19", "2020+"]).astype(str)
     p["g_coord"] = np.where(p.owner_is_lead.fillna(False).astype(bool), "coordinator", "member")
     p["g_pq"] = np.where(p.pq, "PQ", "non-PQ")
+    p["log_nart"] = np.log(p.groupby("pid").pid.transform("size"))
+    p["log_rank_proj"] = np.log(p.groupby("pid").cos.rank(ascending=False, method="average"))
+    _cs = p.sort_values(["pid", "cos"]).groupby("pid").cos.apply(lambda v: v.values)   # cos of each copy's candidates, ascending
+
+
+    def proj_side(df):
+        """log_nart and log_rank_proj for pairs that are not candidates of the copy (placebos)."""
+        df = df.copy(); n, r = np.empty(len(df)), np.empty(len(df))
+        for i, (pid, c) in enumerate(zip(df.pid.values, df.cos.values)):
+            v = _cs.get(pid)
+            if v is None: n[i], r[i] = 1, 1
+            else: n[i] = len(v) + 1; r[i] = 1 + len(v) - np.searchsorted(v, c, side="right")
+        df["log_nart"], df["log_rank_proj"] = np.log(n), np.log(r)
+        return df
 
     # ---------------- design of x with a fixed encoding (to apply it to the placebos) ----------------
     MU, SD = p[NUM].astype(float).mean().values, p[NUM].astype(float).std(ddof=0).replace(0, 1).values
@@ -29,6 +47,7 @@ def load(N, D, tag=""):
 
 
     def design(df):
+        if "log_rank_proj" not in df: df = proj_side(df)
         Xn = (df[NUM].astype(float).values - MU) / SD
         cols = [np.ones((len(df), 1)), Xn]
         for c in ("d_start", "d_end"):
