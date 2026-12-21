@@ -6,8 +6,8 @@ predicted = 0.96 on the declared copies), a set of pairs with probabilities pi h
 sum(pi), so its expected precision is mean(pi) and the expected number of missed links among the pairs left out is the
 sum of their pi. Reported by band of pi and for thresholds tau (link inferred if pi >= tau):
   pairs, declared among them, expected true links (sum pi), expected precision (mean pi), share of all expected links
-  captured (expected recall), and the same net of the placebo floor (off-author placebo pi, a lower bound of the false
-  positive rate of a non-link that looks like a link only by chance).
+  captured (expected recall), and the same net of the placebo floor (sum pi - floor x pairs, as in p08; the off-author placebo pi is the mass
+  the model gives to pairs that cannot be links, so it is subtracted from every pair, not clipped per pair).
 Also the declared recall at each tau (share of the declared pairs with pi >= tau), which does not depend on calibration.
 
 Three columns: development (pi out of fold, p08), locked test (pi of the model fitted on the whole development set, p12
@@ -37,13 +37,13 @@ bands = [0, .05, .1, .2, .3, .5, .7, .9, 1.0001]
 T, B, H, A = {}, [], [], {}
 for name, o in P.items():
     pi, d, fl = o.pi.values.astype(float), o.declared.values.astype(bool), o.floor.values
-    E = pi.sum(); En = np.clip(pi - fl, 0, None).sum()
+    E = pi.sum(); En = (pi - fl).sum()   # net of the floor as in p08 (sum pi - floor x pairs), not clipped per pair
     T[name] = {"pairs": len(o), "declared pairs": d.sum(), "declared share": d.mean(),
                "copies": o.pid.nunique(), "articles (in CV)": o.aid.nunique(), "researchers": o.lattes.nunique(),
                "expected links, sum pi": E, "expected links net of floor": En, "placebo floor per pair": fl.mean(),
                "expected links / pairs": E / len(o), "expected links net / pairs": En / len(o),
                "declared / expected links net": d.sum() / En, "expected undeclared links (net)": En - d.sum()}
-    o = o.assign(band=pd.cut(o.pi, bands, right=False), net=np.clip(pi - fl, 0, None)); g = o.groupby("band", observed=True)
+    o = o.assign(band=pd.cut(o.pi, bands, right=False), net=pi - fl); g = o.groupby("band", observed=True)
     B.append(pd.DataFrame({"pairs": g.size(), "share_pairs": g.size() / len(o), "declared": g.declared.sum(),
                            "declared_share": g.declared.mean(), "expected_links": g.pi.sum(), "mean_pi": g.pi.mean(),
                            "expected_links_net": g.net.sum()}).assign(part=name).set_index("part", append=True))
